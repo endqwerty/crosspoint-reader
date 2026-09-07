@@ -345,6 +345,12 @@ subsequent imports carry their validation in the task issue and pull request.
 
 None at the 2026-12-16 sync.
 
+- `#3438` (2026-12-17, unreviewed upstream, head `23facbe2`): `setup()`
+  sets the serial read timeout to 20 ms, so a stray RX byte without a newline
+  no longer stalls the main loop for one second in the `CMD:` handler's
+  `readStringUntil('\n')`. Imported unchanged; the author measured it on an
+  X4 Pro. Drop the fork's copy when upstream merges it.
+
 Earlier imports: at the 2026-12-16 sync, `#4636` merged upstream
 (`194689295`) with a plain `preventAutoSleep()` hook. The fork keeps three
 additions on top: the open toolbar menu, which pauses Auto Turn, no longer
