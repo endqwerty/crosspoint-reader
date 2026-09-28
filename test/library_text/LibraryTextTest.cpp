@@ -341,3 +341,46 @@ TEST(LibraryPath, RootDoesNotGainASecondSeparator) {
 TEST(LibraryPath, NestedFolderGetsOneSeparator) {
   EXPECT_EQ(library::joinLibraryPath("/Books", "book.epub"), "/Books/book.epub");
 }
+
+TEST(FileBrowserSearch, MatchesCaseAccentsAndMultipleFilenameWords) {
+  EXPECT_TRUE(library::matchesQuery(fold("Gabriel Garcia Marquez - Cien años.epub"), fold("GAB cien")));
+  EXPECT_TRUE(library::matchesQuery(fold("Émile Zola - Germinal.epub"), fold("emile germ")));
+  EXPECT_TRUE(library::matchesQuery(fold("E\xCC\x81mile Zola - Germinal.epub"), fold("emile germ")));
+  EXPECT_FALSE(library::matchesQuery(fold("Dune.epub"), fold("dune messiah")));
+}
+
+TEST(FileBrowserSearch, KeepsFullFilenameSearchableWithoutAnIndexPrefixLimit) {
+  const std::string filename = std::string(120, 'a') + " - Needle.epub";
+  EXPECT_TRUE(library::matchesQuery(fold(filename), fold("needle")));
+  EXPECT_TRUE(library::matchesQuery(fold(filename), fold("EPUB")));
+}
+
+TEST(FileBrowserSearch, EmptyQueryAndFolderNames) {
+  EXPECT_TRUE(library::matchesQuery(fold("Science Fiction/"), fold("sci fic")));
+  EXPECT_TRUE(library::matchesQuery(fold("Dune.epub"), fold("   ")));
+  EXPECT_TRUE(library::matchesQuery(fold("Dune.epub"), fold("---")));
+  EXPECT_FALSE(library::matchesQuery(fold("Dune.epub"), fold("unknown")));
+}
+
+TEST(LibraryText, FoldIntoReusesOutputAcrossUnicodeAndEmptyInputs) {
+  std::string output(255, 'x');
+  const auto capacity = output.capacity();
+  for (const auto& pair : PAIRS) {
+    library::foldInto(pair.nfc, output);
+    EXPECT_EQ(output, pair.expected);
+    library::foldInto(pair.nfd, output);
+    EXPECT_EQ(output, pair.expected);
+    library::foldInto("", output);
+    EXPECT_TRUE(output.empty());
+    EXPECT_EQ(output.capacity(), capacity);
+  }
+  library::foldInto("  Café, 東京!  ", output);
+  EXPECT_EQ(output, "cafe 東京");
+  const char bounded[] = {'A', '\xC3', '\xA9', 'Z'};
+  library::foldInto(std::string_view(bounded, 3), output);
+  EXPECT_EQ(output, "ae");
+  library::foldInto(std::string_view(bounded, 2), output);
+  EXPECT_EQ(output, "a");
+  library::foldInto("!!!", output);
+  EXPECT_TRUE(output.empty());
+}
