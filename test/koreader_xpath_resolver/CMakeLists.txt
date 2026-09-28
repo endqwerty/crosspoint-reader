@@ -3,9 +3,6 @@ add_executable(KOReaderXPathResolverTest
   ${REPO_ROOT}/lib/KOReaderSync/ChapterXPathResolver.cpp
   ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
   ${REPO_ROOT}/lib/Utf8/Utf8.cpp
-  ${REPO_ROOT}/lib/expat/xmlparse.c
-  ${REPO_ROOT}/lib/expat/xmlrole.c
-  ${REPO_ROOT}/lib/expat/xmltok.c
 )
 
 target_include_directories(KOReaderXPathResolverTest PRIVATE
@@ -23,6 +20,7 @@ target_compile_definitions(KOReaderXPathResolverTest PRIVATE
 )
 
 target_link_libraries(KOReaderXPathResolverTest PRIVATE
+  FirmwareExpat
   crosspoint_test_common
   GTest::gtest_main
 )
