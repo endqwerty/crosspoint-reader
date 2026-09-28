@@ -1,11 +1,11 @@
 #pragma once
 
 #include <BufferedFile.h>
+#include <ChunkedVector.h>
 #include <HalStorage.h>
 #include <PathIndexEntry.h>
 
 #include <algorithm>
-#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -53,6 +53,7 @@ class BookMetadataCache {
   uint16_t tocCount;
   bool loaded;
   bool buildMode;
+  bool passFailed = false;
 
   HalFile bookFile;
   // Temp file handles during build
@@ -68,20 +69,22 @@ class BookMetadataCache {
   static constexpr int SIZE_WINDOW = 32;
   std::vector<uint32_t> windowStarts;  // total before item w * SIZE_WINDOW
   uint32_t bookSize = 0;
+  bool loadedFromBackup = false;  // the file load() validated, which fillWindow() reopens
   mutable int windowFirst = -1;
   mutable uint32_t window[SIZE_WINDOW] = {};
   bool fillWindow(int first) const;  // caller holds sizeWindowLock
 
-  // Index for fast href→spineIndex lookup. Exists only during a large EPUB's
-  // TOC pass; a bare deque member would hold its first node for every open book.
-  std::unique_ptr<std::deque<PathIndexEntry>> spineHrefIndex;
+  // Index for fast href→spineIndex lookup (used only for large EPUBs)
+  using SpineHrefIndex = ChunkedVector<PathIndexEntry, 32, 256, 256>;
+  std::unique_ptr<SpineHrefIndex> spineHrefIndex;
+  bool useSpineHrefIndex = false;
 
   static constexpr uint16_t LARGE_SPINE_THRESHOLD = 400;
 
-  uint32_t writeSpineEntry(HalFile& file, const SpineEntry& entry) const;
-  uint32_t writeTocEntry(HalFile& file, const TocEntry& entry) const;
-  SpineEntry readSpineEntry(HalFile& file) const;
-  TocEntry readTocEntry(HalFile& file) const;
+  bool writeSpineEntry(HalFile& file, const SpineEntry& entry) const;
+  bool writeTocEntry(HalFile& file, const TocEntry& entry) const;
+  void invalidateReadCache();
+  bool seekCacheEntry(uint32_t lutIndex, uint32_t& end);
 
  public:
   BookMetadata coreMetadata;
@@ -110,6 +113,8 @@ class BookMetadataCache {
   // spineCount, when given, receives the book's spine count.
   static bool readProgressSizes(const std::string& cachePath, uint16_t spine, uint32_t& before, uint32_t& through,
                                 uint32_t& total, uint32_t& first, uint16_t* spineCount = nullptr);
+  // Entry faults return empty without discarding validated counts/sizes: readers
+  // use those to distinguish navigation failures from the end of the book.
   SpineEntry getSpineEntry(int index);
   TocEntry getTocEntry(int index);
   // Cumulative byte size up to and including the given spine item (0 if out of range
