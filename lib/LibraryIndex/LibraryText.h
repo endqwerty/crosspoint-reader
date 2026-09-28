@@ -7,8 +7,8 @@
 // metadata; a book whose metadata carries no title falls back to its filename
 // stem, unparsed, and one with no author is grouped under Unknown.
 //
-// Pure functions over UTF-8, no hardware and no allocation beyond the returned
-// strings, so the whole unit is host-testable (test/library_text).
+// Pure functions over UTF-8, no hardware. String storage can be returned or
+// supplied by the caller, so the whole unit is host-testable (test/library_text).
 //
 // Design notes that are easy to get wrong and were measured on a real card
 // (docs/superpowers/specs/2026-08-05-addendum-a-findability.md, A2.1-A2.8):
@@ -30,6 +30,8 @@
 #include <string>
 #include <string_view>
 
+#include "LibraryFormat.h"
+
 namespace library {
 
 // Size of the author key stored in an index record's authorKey field.
@@ -48,6 +50,10 @@ std::string joinLibraryPath(std::string_view folder, std::string_view name);
 // dropped. Apostrophes survive as ASCII '\'' so names and elisions keep their
 // shape.
 std::string fold(std::string_view text);
+
+// Same normalization, reusing the destination capacity across calls. Input must
+// not refer to the destination's storage; an empty input clears the destination.
+void foldInto(std::string_view text, std::string& out);
 
 // First letter of an already-folded sort key, or 0 when the key starts with a
 // number/non-letter. The Library renders 0 as its shared '#' group.
@@ -110,5 +116,21 @@ bool matchesQuery(std::string_view haystack, std::string_view needle);
 // this card and wrong for some others, which is a limit worth stating rather than
 // hiding: a single word name simply keys on itself.
 std::string surnameKey(std::string_view displayAuthor);
+
+// Encode a series position as written in a package document ("3", "3.5", "0,5")
+// into hundredths. Returns SERIES_INDEX_NONE when the text names no position.
+//
+// Tolerant on purpose: a comma is accepted as the decimal point because
+// exporters running under a European locale write one, and a series position is
+// never large enough for a comma to plausibly be a thousands separator. A third
+// decimal rounds half up. A value too large to represent is clamped rather than
+// rejected, since an absurd position still belongs after every sane one and
+// dropping it would move the book out of its series entirely.
+uint16_t parseSeriesIndex(std::string_view text);
+
+// Render a position for display, dropping trailing zeros so the shelf reads "3"
+// and "3.5" rather than "3.00" and "3.50". Writes an empty string and returns
+// false when the book has no position.
+bool formatSeriesIndex(uint16_t index, char* out, size_t outSize);
 
 }  // namespace library

@@ -29,9 +29,9 @@ class UiAppHost {
   // per live host, bounded by the activity stack depth.
 #if FREEINK_CAP_TOUCH
   // 32 leaves room for the Library's tappable author headings on a page of
-  // one-book authors. The Library registers seven action handlers (row, swipe
-  // delete, tab, search, rebuild, back, author heading); a handler past the cap
-  // is dropped silently, so renderUi() logs either overflow.
+  // one-book authors. The Library registers eight action handlers (row, swipe
+  // delete, tab, search, options, rebuild, back, author heading); a handler past
+  // the cap is dropped silently, so renderUi() logs either overflow.
   using UiApp = freeink::ui::FreeInkApp<32, 8>;
 #else
   using UiApp = freeink::ui::FreeInkApp<24, 6>;
