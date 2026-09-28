@@ -519,6 +519,10 @@ void ImageBlock::render(GfxRenderer& renderer, const int logicalX, const int log
 }
 
 bool ImageBlock::serialize(serialization::BufferedFileWriter& file) {
+  if (width <= 0 || height <= 0 || imagePath.size() > MAX_CACHED_PATH_BYTES || srcPath.size() > MAX_CACHED_PATH_BYTES) {
+    LOG_ERR("IMG", "Invalid image metadata");
+    return false;
+  }
   serialization::writeString(file, imagePath);
   serialization::writeString(file, srcPath);
   serialization::writePod(file, width);
@@ -529,10 +533,15 @@ bool ImageBlock::serialize(serialization::BufferedFileWriter& file) {
 std::unique_ptr<ImageBlock> ImageBlock::deserialize(HalFile& file) {
   std::string path;
   std::string src;
-  serialization::readString(file, path);
-  serialization::readString(file, src);
-  int16_t w, h;
-  serialization::readPod(file, w);
-  serialization::readPod(file, h);
-  return std::unique_ptr<ImageBlock>(new (std::nothrow) ImageBlock(path, src, w, h));
+  int16_t w = 0;
+  int16_t h = 0;
+  if (!serialization::readStringChecked(file, path, MAX_CACHED_PATH_BYTES) ||
+      !serialization::readStringChecked(file, src, MAX_CACHED_PATH_BYTES) || !serialization::readPodChecked(file, w) ||
+      !serialization::readPodChecked(file, h) || w <= 0 || h <= 0) {
+    LOG_ERR("IMG", "Failed to deserialize image metadata");
+    return nullptr;
+  }
+  auto block = makeUniqueNoThrow<ImageBlock>(path, src, w, h);
+  if (!block) LOG_ERR("IMG", "OOM: ImageBlock");
+  return block;
 }
