@@ -3,6 +3,7 @@
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
+#include <LibrarySession.h>
 #include <Logging.h>
 #include <Xtc.h>
 #include <strings.h>
@@ -38,6 +39,7 @@ bool isBookCacheDirectoryName(const char* name) {
 }
 
 void clearBookCache(const std::string& path) {
+  library::librarySession.invalidate();
   const std::string cachePath = getBookCachePath(path);
   if (cachePath.empty()) return;
   if (Storage.exists(cachePath.c_str()) && !Storage.removeDir(cachePath.c_str())) {
