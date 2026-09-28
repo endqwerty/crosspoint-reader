@@ -1,5 +1,5 @@
-add_executable(ChapterHtmlSlimParserTest
-  ChapterHtmlSlimParserTest.cpp
+add_library(ChapterHtmlParserHost STATIC
+  ScopedAllocationFailure.cpp
   ParserLinkStubs.cpp
   DictionaryHtmlPagesTest.cpp
   ${REPO_ROOT}/src/util/DictHtmlPages.cpp
@@ -11,6 +11,7 @@ add_executable(ChapterHtmlSlimParserTest
   ${REPO_ROOT}/lib/Epub/Epub/parsers/ChapterHtmlSlimParser.cpp
   ${REPO_ROOT}/lib/Epub/Epub/css/CssParser.cpp
   ${REPO_ROOT}/lib/Epub/Epub/ParsedText.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
   ${REPO_ROOT}/lib/Epub/Epub/WordStore.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
@@ -18,7 +19,8 @@ add_executable(ChapterHtmlSlimParserTest
   ${REPO_ROOT}/lib/Epub/Epub/hyphenation/HyphenationCommon.cpp
 )
 
-target_include_directories(ChapterHtmlSlimParserTest PRIVATE
+target_include_directories(ChapterHtmlParserHost PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs
   ${REPO_ROOT}/src
   ${REPO_ROOT}/lib
@@ -36,10 +38,9 @@ target_include_directories(ChapterHtmlSlimParserTest PRIVATE
   ${REPO_ROOT}/lib/XmlParserUtils
 )
 
-target_link_libraries(ChapterHtmlSlimParserTest PRIVATE
-  crosspoint_test_common
-  GTest::gtest_main
-  expat
-)
+target_link_libraries(ChapterHtmlParserHost PUBLIC crosspoint_test_common FirmwareExpat)
+
+add_executable(ChapterHtmlSlimParserTest ChapterHtmlSlimParserTest.cpp ParserFailureTest.cpp)
+target_link_libraries(ChapterHtmlSlimParserTest PRIVATE ChapterHtmlParserHost GTest::gtest_main)
 
 gtest_discover_tests(ChapterHtmlSlimParserTest)
