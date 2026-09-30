@@ -81,6 +81,11 @@ class BookMetadataCache {
 
   static constexpr uint16_t LARGE_SPINE_THRESHOLD = 400;
 
+  // Linear TOC-to-spine search below the threshold: the spine entry matched last,
+  // so the next search resumes there instead of rereading the staged spine from its start.
+  int tocScanIndex = 0;
+  uint32_t tocScanOffset = 0;
+
   bool writeSpineEntry(HalFile& file, const SpineEntry& entry) const;
   bool writeTocEntry(HalFile& file, const TocEntry& entry) const;
   void invalidateReadCache();
