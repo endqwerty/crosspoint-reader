@@ -163,8 +163,8 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     // --- Reader ---
     // Built-in font-family entry. Replaced per-call with a registry-aware
     // version when SD fonts are installed.
-    choice(StrId::STR_FONT_FAMILY, &S::fontFamily, LABELS<StrId::STR_NOTO_SANS>, "fontFamily", StrId::STR_CAT_READER,
-           TEXT_SETTINGS),
+    choice(StrId::STR_FONT_FAMILY, &S::fontFamily, LABELS<StrId::STR_LIBRON, StrId::STR_NOTO_SANS>, "fontFamily",
+           StrId::STR_CAT_READER, TEXT_SETTINGS),
     // Placeholder: the selectable sizes depend on the active font family, so
     // UI callers replace this entry with buildFontSizeSetting(). It only
     // fixes the setting's position in the Reader category.
