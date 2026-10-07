@@ -103,7 +103,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["frontButtonRight"] = frontButtonRight;
   // Font family and size — both use dynamic getter/setters in SettingsList (the
   // option lists depend on the SD font registry), so the generic loop skips them.
-  doc["fontFamily"] = STORED_NOTOSANS;
+  doc["fontFamily"] = fontFamily;
   doc["fontSize"] = fontPointSize;
   doc["paragraphIndentSpaces"] = paragraphIndentSpaces;
   // SD card font family name — not in SettingsList, save manually
@@ -320,8 +320,8 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   fontPointSize = storedFontSize;
 
   // Font family — uses dynamic getter/setter in SettingsList so the generic loop skips it.
-  const uint8_t storedFontFamily = doc["fontFamily"] | STORED_NOTOSANS;
-  fontFamily = NOTOSANS;
+  const uint8_t storedFontFamily = doc["fontFamily"] | (uint8_t)0;
+  fontFamily = clamp(storedFontFamily, BUILTIN_FONT_COUNT, 0);
   // These controls use board-specific display-index mappings and are skipped by
   // the generic settings loop. Persisted action IDs remain stable across boards.
   longPressMenuFunction = clamp(doc["longPressMenuFunction"] | (uint8_t)LP_MENU_DISABLED,
@@ -349,17 +349,9 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   const char* ufn = doc["uiFontFamilyName"] | "";
   strncpy(uiFontFamilyName, ufn, sizeof(uiFontFamilyName) - 1);
   uiFontFamilyName[sizeof(uiFontFamilyName) - 1] = '\0';
-  if (sdFontFamilyName[0] == '\0') {
-    switch (storedFontFamily) {
-      case LEGACY_NOTOSERIF:
-        copyToField(sdFontFamilyName, "NotoSerif", sizeof(sdFontFamilyName));
-        break;
-      case LEGACY_OPENDYSLEXIC:
-        copyToField(sdFontFamilyName, "OpenDyslexic", sizeof(sdFontFamilyName));
-        break;
-    }
-  }
-  if (storedFontFamily != STORED_NOTOSANS) needsResave = true;
+  // Upstream reads a stored 2 as legacy OpenDyslexic. This fork stored Libron as 2,
+  // which the clamp above moves to the serif slot that now renders Libron.
+  if (storedFontFamily >= BUILTIN_FONT_COUNT) needsResave = true;
   // Dictionary folder name — uses dynamic getter/setter in SettingsList, load manually
   copyToField(dictionaryName, doc["dictionaryName"] | "", sizeof(dictionaryName));
   // Language -- stored as code string for stability across enum reorders.
@@ -502,15 +494,16 @@ int CrossPointSettings::getReaderFontId(const uint8_t pointSize) const {
   // in the page render loop) so rendering is correct even before it has run.
   const uint8_t pt =
       snapToNearestPointSize(BUILTIN_READER_POINT_SIZES, std::size(BUILTIN_READER_POINT_SIZES), pointSize);
+  const bool sans = (fontFamily == NOTOSANS);
   switch (pt) {
     case 12:
-      return NOTOSANS_12_FONT_ID;
+      return sans ? NOTOSANS_12_FONT_ID : LIBRON_12_FONT_ID;
     case 16:
-      return NOTOSANS_16_FONT_ID;
+      return sans ? NOTOSANS_16_FONT_ID : LIBRON_16_FONT_ID;
     case 18:
-      return NOTOSANS_18_FONT_ID;
+      return sans ? NOTOSANS_18_FONT_ID : LIBRON_18_FONT_ID;
     case 14:
     default:
-      return NOTOSANS_14_FONT_ID;
+      return sans ? NOTOSANS_14_FONT_ID : LIBRON_14_FONT_ID;
   }
 }
