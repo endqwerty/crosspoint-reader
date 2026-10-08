@@ -60,9 +60,6 @@ inline constexpr int kLargeStep = 10;
 struct ActivityResult {
   bool isCancelled = false;
 };
-struct PercentResult {
-  int percent;
-};
 struct IntervalResult {
   uint32_t value;
 };
@@ -127,29 +124,11 @@ struct SliderHost {
     hasResult = true;
     cancelled = result.isCancelled;
   }
-  void setResult(PercentResult result) {
-    EXPECT_EQ(RenderLock::held, 1);
-    hasResult = true;
-    resultValue = result.percent;
-  }
   void setResult(IntervalResult result) {
     EXPECT_EQ(RenderLock::held, 1);
     hasResult = true;
     resultValue = static_cast<int>(result.value);
   }
-};
-
-struct EpubReaderPercentSelectionActivity : SliderHost {
-  int percent = 50;
-  int selection() const { return percent; }
-  void loop();
-  void adjustPercent(int);
-  void setPercent(int);
-  void cancel();
-  void confirm();
-  static void onSliderEvent(const fui::ActionEvent&, void*);
-  static void onStepEvent(const fui::ActionEvent&, void*);
-  static void onOkEvent(const fui::ActionEvent&, void*);
 };
 
 struct IntervalSelectionActivity : SliderHost {
