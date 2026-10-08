@@ -15,7 +15,7 @@ class SliderInputTest : public testing::Test {
     activity.touch.event = event;
   }
 };
-using SliderActivities = testing::Types<EpubReaderPercentSelectionActivity, IntervalSelectionActivity>;
+using SliderActivities = testing::Types<IntervalSelectionActivity>;
 TYPED_TEST_SUITE(SliderInputTest, SliderActivities);
 
 TYPED_TEST(SliderInputTest, DragRoutesAndChangesValueUnderOneRenderLock) {

@@ -23,6 +23,9 @@ inline constexpr StrId CHARACTER_SPACING_IDS[] = {StrId::STR_SPACING_MINUS_2, St
                                                   StrId::STR_SPACING_PLUS_2};
 static_assert(std::size(CHARACTER_SPACING_IDS) == 2 * CrossPointSettings::CHARACTER_SPACING_OFFSET + 1);
 
+inline constexpr StrId PAGE_NUMBERS_IDS[] = {StrId::STR_CHAPTER, StrId::STR_BOOK};
+static_assert(std::size(PAGE_NUMBERS_IDS) == CrossPointSettings::STATUS_BAR_PAGE_NUMBERS_COUNT);
+
 inline constexpr StrId PROGRESS_BAR_IDS[] = {StrId::STR_BOOK, StrId::STR_CHAPTER, StrId::STR_HIDE};
 static_assert(std::size(PROGRESS_BAR_IDS) == CrossPointSettings::STATUS_BAR_PROGRESS_BAR_COUNT);
 
