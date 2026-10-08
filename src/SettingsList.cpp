@@ -360,6 +360,8 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     // --- Status Bar Settings (web-only, uses StatusBarSettingsActivity) ---
     toggle(StrId::STR_CHAPTER_PAGE_COUNT, &S::statusBarChapterPageCount, "statusBarChapterPageCount",
            StrId::STR_CUSTOMISE_STATUS_BAR),
+    choice(StrId::STR_PAGE_NUMBERS, &S::statusBarPageNumbers, PAGE_NUMBERS_IDS, "statusBarPageNumbers",
+           StrId::STR_CUSTOMISE_STATUS_BAR),
     toggle(StrId::STR_BOOK_PROGRESS_PERCENTAGE, &S::statusBarBookProgressPercentage, "statusBarBookProgressPercentage",
            StrId::STR_CUSTOMISE_STATUS_BAR),
     choice(StrId::STR_PROGRESS_BAR, &S::statusBarProgressBar, PROGRESS_BAR_IDS, "statusBarProgressBar",
