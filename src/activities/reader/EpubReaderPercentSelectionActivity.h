@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 #include "MappedInputManager.h"
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
@@ -7,9 +9,9 @@
 
 class EpubReaderPercentSelectionActivity final : public Activity, private UiAppHost {
  public:
-  // Whole-percent selector for jumping within a book.
-  explicit EpubReaderPercentSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                              int initialPercent);
+  // Whole-percent selector for jumping within a book, or a book-page selector when bookPages is set.
+  explicit EpubReaderPercentSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, int initialValue,
+                                              bool bookPages = false, int maxPage = 1);
 
   void onEnter() override;
   void onExit() override;
@@ -25,9 +27,13 @@ class EpubReaderPercentSelectionActivity final : public Activity, private UiAppH
   void moveKeypadFocus(int row, int column);
   void cancel();
   void confirm();
+  const char* title() const;
+  void formatReadout(char* out, size_t size) const;
 
-  // Current percent value (0-100) shown on the slider.
+  // Current percent (0-100), or book page (1-maxPage) when bookPages is set.
   int percent = 0;
+  bool bookPages = false;
+  int maxPage = 1;
 
   ButtonNavigator buttonNavigator;
 

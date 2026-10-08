@@ -31,10 +31,13 @@ constexpr int kLargeStep = 10;
 
 EpubReaderPercentSelectionActivity::EpubReaderPercentSelectionActivity(GfxRenderer& renderer,
                                                                        MappedInputManager& mappedInput,
-                                                                       const int initialPercent)
+                                                                       const int initialValue, const bool bookPages,
+                                                                       const int maxPage)
     : Activity("EpubReaderPercentSelection", renderer, mappedInput),
       UiAppHost(renderer),
-      percent(std::clamp(initialPercent, 0, 100)) {}
+      percent(std::clamp(initialValue, bookPages ? 1 : 0, bookPages ? std::max(1, maxPage) : 100)),
+      bookPages(bookPages),
+      maxPage(std::max(1, maxPage)) {}
 
 void EpubReaderPercentSelectionActivity::onEnter() {
   Activity::onEnter();
@@ -55,7 +58,11 @@ void EpubReaderPercentSelectionActivity::adjustPercent(const int delta) {
   {
     RenderLock lock;
     const int raw = percent + delta;
-    percent = raw > 0 && raw % 100 == 0 ? 100 : ((raw % 100) + 100) % 100;
+    if (bookPages) {
+      percent = std::clamp(raw, 1, maxPage);
+    } else {
+      percent = raw > 0 && raw % 100 == 0 ? 100 : ((raw % 100) + 100) % 100;
+    }
   }
   requestUpdate();
 }
@@ -79,7 +86,7 @@ void EpubReaderPercentSelectionActivity::handleKey(const int value, const bool f
     if (focusChanged) keypadFocus = kNoFocus;
     // The first digit replaces the displayed starting position.
     const int next = value == kDelete ? percent / 10 : (hasTyped ? percent * 10 + value : value);
-    if (next <= 100) {
+    if (next <= (bookPages ? maxPage : 100)) {
       percent = next;
       hasTyped = true;
     } else if (!focusChanged) {
@@ -111,7 +118,8 @@ void EpubReaderPercentSelectionActivity::cancel() {
 }
 
 void EpubReaderPercentSelectionActivity::confirm() {
-  setResult(PercentResult{percent});
+  // A typed page 0 means the first page.
+  setResult(PercentResult{bookPages ? 0 : percent, bookPages ? std::max(1, percent) : 0});
   finish();
 }
 
@@ -180,6 +188,18 @@ void EpubReaderPercentSelectionActivity::loop() {
                                        [this, downDelta] { adjustPercent(downDelta); });
 }
 
+const char* EpubReaderPercentSelectionActivity::title() const {
+  return bookPages ? tr(STR_GO_TO_PAGE) : tr(STR_GO_TO_PERCENT);
+}
+
+void EpubReaderPercentSelectionActivity::formatReadout(char* out, const size_t size) const {
+  if (bookPages) {
+    snprintf(out, size, tr(STR_PAGE_NUMBER_FORMAT), percent, maxPage);
+  } else {
+    snprintf(out, size, "%d%%", percent);
+  }
+}
+
 void EpubReaderPercentSelectionActivity::percentScreen(UiScreen& screen, void* user) {
   static_cast<EpubReaderPercentSelectionActivity*>(user)->buildPercentScreen(screen);
 }
@@ -189,23 +209,26 @@ void EpubReaderPercentSelectionActivity::buildPercentScreen(UiScreen& screen) {
     buildKeypad(screen);
     return;
   }
-  char readout[16];
-  snprintf(readout, sizeof(readout), "%d%%", percent);
+  char readout[32];
+  formatReadout(readout, sizeof(readout));
+  const char* unit = bookPages ? "" : "%";
   char hint1[64];
-  snprintf(hint1, sizeof(hint1), "%s %d%%", I18N.get(StrId::STR_STEP_HINT_FRONT), kSmallStep);
+  snprintf(hint1, sizeof(hint1), "%s %d%s", I18N.get(StrId::STR_STEP_HINT_FRONT), kSmallStep, unit);
   char hint2[64];
-  snprintf(hint2, sizeof(hint2), "%s %d%%", I18N.get(StrId::STR_STEP_HINT_SIDE), kLargeStep);
+  snprintf(hint2, sizeof(hint2), "%s %d%s", I18N.get(StrId::STR_STEP_HINT_SIDE), kLargeStep, unit);
+  char maxLabel[12];
+  snprintf(maxLabel, sizeof(maxLabel), "%d", maxPage);
 
   char keypadHint[64];
   snprintf(keypadHint, sizeof(keypadHint), tr(STR_HOLD_FOR_PERCENT_KEYPAD), tr(STR_SELECT));
 
   UiSliderDialogSpec spec;
-  spec.title = tr(STR_GO_TO_PERCENT);
+  spec.title = title();
   spec.readout = readout;
-  spec.value = percent;
-  spec.max = 100;
-  spec.minLabel = "0%";
-  spec.maxLabel = "100%";
+  spec.value = bookPages ? std::max(0, percent - 1) : percent;
+  spec.max = bookPages ? maxPage - 1 : 100;
+  spec.minLabel = bookPages ? "1" : "0%";
+  spec.maxLabel = bookPages ? maxLabel : "100%";
   spec.chromeAction = ACTION_CHROME;
   spec.hintLine1 = hint1;
   spec.hintLine2 = hint2;
@@ -222,11 +245,11 @@ void EpubReaderPercentSelectionActivity::buildKeypad(UiScreen& screen) {
   const bool touch = mappedInput.hasTouch();
   const fui::Rect bounds{touch ? fui::clampI16(safe.x) : frame.x, fui::clampI16(safe.y),
                          touch ? fui::clampI16(safe.width) : frame.width, fui::clampI16(safe.height)};
-  char readout[8];
-  snprintf(readout, sizeof(readout), "%d%%", percent);
+  char readout[32];
+  formatReadout(readout, sizeof(readout));
   uiTarget.setFont(fui::GfxRendererTarget::FONT_TITLE, NOTOSANS_18_FONT_ID);
 
-  auto& dialogProps = sliderDialogChrome(screen, tr(STR_GO_TO_PERCENT), readout);
+  auto& dialogProps = sliderDialogChrome(screen, title(), readout);
 
   const int16_t width =
       fui::clampI16(std::min<int>(bounds.width * 3 / 4, bounds.width - metrics.optionPopupDialogSideMargin * 2));
