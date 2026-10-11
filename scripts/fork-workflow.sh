@@ -10,14 +10,21 @@ OFFICIAL_REPO="crosspoint-reader/crosspoint-reader"
 OFFICIAL_REMOTE="official"
 BASE_BRANCH="develop"
 SDK_PATH="freeink-sdk"
+# .gitmodules gives worktrees the HTTPS URL, which has no push credentials.
+SDK_PUSH_URL="git@github.com:endqwerty/freeink-sdk.git"
 # Local toolchain and build area (docs/fork/builds.md).
 BUILD_ROOT="${CROSSPOINT_BUILD_ROOT:-$HOME/.local/share/crosspoint-build}"
 TOOL_BIN="${CROSSPOINT_TOOL_BIN:-$BUILD_ROOT/venv/bin}"
 LLVM_BIN="${CROSSPOINT_LLVM_BIN:-/opt/homebrew/opt/llvm@22/bin}"
+# Off the Mac there is no Homebrew LLVM: use the clang on PATH.
+if [ -z "${CROSSPOINT_LLVM_BIN:-}" ] && [ ! -x "$LLVM_BIN/clang++" ] && command -v clang++ >/dev/null 2>&1; then
+  LLVM_BIN=$(dirname "$(command -v clang++)")
+fi
 # Community fork read as a feature source (docs/fork-crossink.md); never a base.
 CROSSINK_REMOTE="crossink"
 CROSSINK_URL="https://github.com/uxjulia/CrossInk.git"
-CI_ENVS="default sticky x4pro x4c papermono metalio_eink4 eego_a4"
+# The build matrix of .github/workflows/ci.yml, for check --full.
+CI_ENVS="default sticky x4pro x4c papermono metalio_eink4 eego_a4 picco onepage"
 
 die() {
   echo "fork-workflow: $*" >&2
@@ -30,7 +37,8 @@ Usage: scripts/fork-workflow.sh <command>
 
   setup                 Verify remotes and set the per-clone git and gh defaults.
   status                Show official/fork/branch state and open pull requests.
-  prepare               Check out the pinned SDK submodule in this worktree.
+  prepare               Check out the pinned SDK submodule in this worktree and
+                        pin the platform's own PlatformIO Core (penv).
   check [--fast|--full] Run the checks CI would run, locally. Default: format,
                         host tests (Release and sanitizers) and the X4 Pro build.
                         --fast: format and Release host tests only.
@@ -150,7 +158,7 @@ cmd_status() {
   open_prs
 }
 
-cmd_prepare() {
+prepare_sdk() {
   local top reference
   top=$(git rev-parse --show-toplevel)
   reference="$(main_worktree)/$SDK_PATH"
@@ -160,6 +168,46 @@ cmd_prepare() {
   else
     git -C "$top" submodule update --init "$SDK_PATH"
   fi
+  git -C "$top/$SDK_PATH" remote set-url --push origin "$SDK_PUSH_URL"
+}
+
+# Envs with custom_sdkconfig rebuild the Arduino IDF libraries through a nested
+# `pio` from the platform's own Python environment (penv). Whenever the platform
+# creates penv, for example after a Python upgrade broke it, it installs the
+# newest "pioarduino>=6.1.19"; a core newer than ours swaps SCons out mid-build
+# ("No module named 'SCons.Tool.FortranCommon'"). Upstream CI pins it the same
+# way (.github/workflows/ci.yml, pioarduino/platform-espressif32#529).
+pin_platform_core() {
+  local want have core_dir="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
+  local penv_bin="$core_dir/penv/bin"
+  [ -x "$TOOL_BIN/pio" ] || die "no toolchain in $TOOL_BIN (set CROSSPOINT_TOOL_BIN)"
+  want=$("$TOOL_BIN/python" -c 'import platformio; print(platformio.__version__)') || return 1
+  # Installing the platform's packages creates or repairs penv first.
+  "$TOOL_BIN/pio" pkg install -d "$(git rev-parse --show-toplevel)" -e x4pro-gh_release || return 1
+  # Running Core version, the pioarduino distribution's version, and any
+  # other distribution that also installs the platformio module.
+  have=$("$penv_bin/python" -c '
+import importlib.metadata as m, platformio
+others = []
+for name in ("pioarduino-core", "platformio"):
+    try:
+        m.version(name)
+        others.append(name)
+    except m.PackageNotFoundError:
+        pass
+print(platformio.__version__, m.version("pioarduino"), *others)' 2>/dev/null) || have=missing
+  if [ "$have" != "$want $want" ]; then
+    echo "platform penv: found \"$have\" (Core, pioarduino, overlaps), installing pioarduino==$want"
+    # These distributions share the platformio module, so remove them all first.
+    UV_CACHE_DIR="$core_dir/.cache/uv" "$penv_bin/uv" pip uninstall --python "$penv_bin/python" pioarduino pioarduino-core platformio || return 1
+    UV_CACHE_DIR="$core_dir/.cache/uv" "$penv_bin/uv" pip install --python "$penv_bin/python" "pioarduino==$want" || return 1
+  fi
+  echo "platform penv: PlatformIO Core $want"
+}
+
+cmd_prepare() {
+  prepare_sdk
+  pin_platform_core
 }
 
 run_step() {
@@ -192,7 +240,7 @@ host_tests() {
 }
 
 cmd_check() {
-  local mode=${1:-default} dir failed=0 env
+  local mode=${1:-default} dir failed=0 pinned=0 env
   case "$mode" in
     default | --fast | --full) ;;
     *) die "usage: check [--fast|--full]" ;;
@@ -203,7 +251,7 @@ cmd_check() {
   export PATH
   dir=$(ci_dir)
   mkdir -p "$dir"
-  cmd_prepare >"$dir/prepare.log" 2>&1 || die "could not check out the SDK (see $dir/prepare.log)"
+  prepare_sdk >"$dir/prepare.log" 2>&1 || die "could not check out the SDK (see $dir/prepare.log)"
   echo "checking $(git rev-parse --short HEAD) in $(pwd); logs in $dir"
 
   # The formatter rewrites files, so it needs a clean tree to compare against.
@@ -216,13 +264,22 @@ cmd_check() {
   run_step "host tests (Release)" "$dir/tests-release.log" host_tests "$dir/tests-release" OFF || failed=1
   if [ "$mode" != --fast ]; then
     run_step "host tests (sanitizers)" "$dir/tests-sanitizers.log" host_tests "$dir/tests-sanitizers" ON || failed=1
-    run_step "build x4pro-gh_release" "$dir/build-x4pro-gh_release.log" pio run -e x4pro-gh_release || failed=1
+    # A failed pin can leave penv without a Core, so the builds wait for it.
+    if run_step "platform core" "$dir/platform-core.log" pin_platform_core; then
+      pinned=1
+      run_step "build x4pro-gh_release" "$dir/build-x4pro-gh_release.log" pio run -e x4pro-gh_release || failed=1
+    else
+      echo "firmware builds              skipped: platform core failed"
+      failed=1
+    fi
   fi
   if [ "$mode" = --full ]; then
     run_step "cppcheck" "$dir/cppcheck.log" pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high || failed=1
-    for env in $CI_ENVS; do
-      run_step "build $env" "$dir/build-$env.log" pio run -e "$env" || failed=1
-    done
+    if [ "$pinned" -eq 1 ]; then
+      for env in $CI_ENVS; do
+        run_step "build $env" "$dir/build-$env.log" pio run -e "$env" || failed=1
+      done
+    fi
   fi
   [ "$failed" -eq 0 ] || die "checks failed"
   echo "all checks passed"
@@ -337,6 +394,19 @@ cmd_sync_publish() {
   [ "$(git rev-list --count --merges "$official_tip..$candidate")" -eq 0 ] ||
     die "$1 has merge commits above $OFFICIAL_REMOTE/$BASE_BRANCH"
 
+  # A pull request merged after the rebase started is not in the candidate, and
+  # the force push would drop it. Subjects survive a rebase; a patch dropped or
+  # retitled on purpose needs CROSSPOINT_SYNC_ALLOW_DROPPED=1.
+  # One command per assignment, so any that fails stops the script.
+  local old_base old_subjects new_subjects dropped
+  old_base=$(git merge-base "$old" "$official_tip")
+  old_subjects=$(git log --format=%s "$old_base..$old" | LC_ALL=C sort -u)
+  new_subjects=$(git log --format=%s "$official_tip..$candidate" | LC_ALL=C sort -u)
+  dropped=$(LC_ALL=C comm -23 <(printf '%s\n' "$old_subjects") <(printf '%s\n' "$new_subjects"))
+  [ -z "$dropped" ] || [ "${CROSSPOINT_SYNC_ALLOW_DROPPED:-}" = 1 ] ||
+    die "$1 lacks these commits of origin/$BASE_BRANCH (rebase onto it again, or set CROSSPOINT_SYNC_ALLOW_DROPPED=1):
+$dropped"
+
   worktree=$(develop_worktree)
   if [ -n "$worktree" ]; then
     [ -z "$(git -C "$worktree" status --porcelain --ignore-submodules=none)" ] ||
@@ -351,7 +421,7 @@ cmd_sync_publish() {
       die "local $BASE_BRANCH differs from origin/$BASE_BRANCH"
   fi
 
-  echo "downstream commits: $(git rev-list --count "$(git merge-base "$old" "$official_tip")..$old") before, $(git rev-list --count "$official_tip..$candidate") after"
+  echo "downstream commits: $(git rev-list --count "$old_base..$old") before, $(git rev-list --count "$official_tip..$candidate") after"
   backup="refs/fork-backup/$BASE_BRANCH-$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short "$old")"
   git update-ref "$backup" "$old"
   echo "previous $BASE_BRANCH kept at $backup"
