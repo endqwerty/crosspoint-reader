@@ -50,7 +50,7 @@ branches are deleted on merge, and GitHub Actions is disabled. The user does not
 is the CI (see "Local checks" in [builds.md](builds.md#local-checks)).
 
 `t3.json` at the repository root is T3 Code's project file. It makes new threads
-use worktrees and leaves the SDK submodule unpopulated in them
+use worktrees and leaves the submodules unpopulated in them
 (`worktreeSubmodules: "none"`), because git cannot remove a worktree that has a
 submodule checked out (see [Worktree lifecycle](builds.md#worktree-lifecycle)).
 

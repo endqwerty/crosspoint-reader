@@ -14,13 +14,16 @@ to the X4 Pro and any specific upstream-compatibility risk in the diff:
   `bin/clang-format-fix`, then no diff), host tests in Release and under the
   sanitizers, and the `x4pro-gh_release` firmware build. Use it for every change
   to source, tests or build files.
-- `check --full` adds `pio check` (cppcheck) and the seven firmware targets CI
-  builds (`default`, `sticky`, `x4pro`, `x4c`, `papermono`, `metalio_eink4`,
-  `eego_a4`): eight builds including `x4pro-gh_release`. This is an optional
+- `check --full` adds `pio check` (cppcheck) and every firmware target in the
+  build matrix of `.github/workflows/ci.yml` (`CI_ENVS` in the script; keep the
+  two in step), besides `x4pro-gh_release`. This is an optional
   compatibility matrix, not the default gate for shared changes or upstream
   syncs. Use it only when a concrete compatibility risk warrants all targets;
   otherwise run only the relevant additional `pio run -e <target>` builds.
   Run `pio check` separately when static analysis is needed without the matrix.
+  Known failure: `onepage` (ESP32-C61) does not fit its 6,553,600-byte app
+  partition with the fork's series (7,394,534 bytes on 2026-11-25). The fork
+  does not ship OnePage, so treat only a new error there as a regression.
 - `check --fast` is formatting and Release host tests only.
 - `check` formats the whole tree and compares it with the committed state, so on
   a dirty tree it skips formatting and fails ("commit first"). While editing,
@@ -60,6 +63,22 @@ Validation rules:
   (`GlyphRasterParity` takes about 70 s under the sanitizers). Keep test build
   directories under `~/.local/share/crosspoint-build/`. `./bin/clang-format-fix`
   finds the venv's `clang-format` when that `bin/` is first on `PATH`.
+- A Linux host (set up 2026-10-11) uses the same venv path, created with
+  `python3 -m venv` and `pip install clang-format==21.1.8 cmake==4.4.3` plus
+  pioarduino Core 6.1.19, the versions the Mac uses. `check` takes the sanitizer
+  compiler from the `clang++` on `PATH` when Homebrew's LLVM is absent. The
+  first firmware build downloads the ESP32 toolchain into `~/.platformio`. The
+  build share is not mounted there: copy a firmware package through a machine
+  that has `/Volumes/workspace` (the homelab `omarchy.md` says how).
+- The platform keeps a second Python environment, `~/.platformio/penv`. Envs
+  with `custom_sdkconfig` (`default`, `sticky` and the C3 release targets)
+  rebuild the Arduino IDF libraries with a nested `pio` from it. When the
+  platform creates it, for example after a Homebrew Python upgrade breaks its
+  interpreter link, it installs the newest `pioarduino`. Core 6.2.0 there
+  replaces SCons during the build, which fails with `No module named
+  'SCons.Tool.FortranCommon'`. `prepare`, and `check` before its firmware
+  builds, pin `penv` to the venv's Core version, as upstream CI does. Run
+  `prepare` again after a Python or toolchain upgrade.
 - The maintained checkout lives on the Mac's SSD volume at
   `/Volumes/SSD/Work/crosspoint-reader`; T3 Code worktrees go under
   `/Volumes/SSD/Worktrees`. Keep source and git data off the SMB share.
@@ -102,7 +121,8 @@ T3 recreates a removed checkout from the thread's branch when resumed. There is
 no other cleanup job.
 
 - Run `scripts/fork-workflow.sh prepare` before building or testing. It checks
-  out the pinned SDK, borrowing objects from the permanent checkout.
+  out the pinned SDK, borrowing objects from the permanent checkout, and pins
+  the platform's PlatformIO Core (see Toolchain).
 - `scripts/fork-workflow.sh release` drops build output and the SDK checkout.
   Run it as the last command of the turn that ends the task (the global rules
   require it every time). Run it only once the work is delivered or preserved:
