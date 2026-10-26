@@ -7,6 +7,7 @@ class ReaderNavigationTest : public testing::Test {
   void SetUp() override {
     SETTINGS = {};
     nowMs = 1000;
+    pluginevents::endOfBookReplacer = false;
     RenderLock::busy = false;
   }
 };
@@ -162,9 +163,11 @@ TEST_F(ReaderNavigationTest, EpubImmediateForwardAndBackRedrawOnceEach) {
   EXPECT_EQ(reader.section->currentPage, 1);
   EXPECT_EQ(reader.updates, 1);
   EXPECT_EQ(reader.lastPageTurnTime, nowMs);
+  EXPECT_EQ(reader.pendingTurnDirection, 1);
   reader.dispatchManual(true, false);
   EXPECT_EQ(reader.section->currentPage, 0);
   EXPECT_EQ(reader.updates, 2);
+  EXPECT_EQ(reader.pendingTurnDirection, -1);
 }
 
 TEST_F(ReaderNavigationTest, EpubQueuedBoundaryIsConsumedWithoutRedraw) {
@@ -246,6 +249,8 @@ TEST_F(ReaderNavigationTest, EpubForwardAndBackwardChapterCrossingsStillRedraw) 
   EXPECT_TRUE(backward.pendingLastPageJump);
   EXPECT_FALSE(backward.pendingPageJump);
   EXPECT_EQ(backward.updates, 1);
+  EXPECT_EQ(forward.pendingTurnDirection, 1);
+  EXPECT_EQ(backward.pendingTurnDirection, -1);
 }
 
 TEST_F(ReaderNavigationTest, EpubBackwardChapterJumpSupersedesPendingPercent) {
@@ -308,6 +313,16 @@ TEST_F(ReaderNavigationTest, EpubFinalPageAndForwardChapterSkipStillReachEndOfBo
   skip.dispatchSkip(true, true);
   EXPECT_TRUE(skip.isAtEndOfBook());
   EXPECT_EQ(skip.updates, 1);
+}
+
+TEST_F(ReaderNavigationTest, EpubLastPageTurnLeavesTheEndOfBookPluginToTheLoop) {
+  pluginevents::endOfBookReplacer = true;
+  EpubReaderActivity reader;
+  reader.currentSpineIndex = reader.epub->getSpineItemsCount() - 1;
+  reader.section->currentPage = reader.section->pageCount - 1;
+  reader.dispatchManual(false, false);
+  EXPECT_TRUE(reader.isAtEndOfBook());
+  EXPECT_EQ(reader.updates, 0);
 }
 
 TEST_F(ReaderNavigationTest, EpubAutomaticTurnHonorsTimerAndUpdatesOnce) {
