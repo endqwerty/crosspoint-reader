@@ -108,7 +108,6 @@ bool sortKeyLess(const SortKey& a, const SortKey& b) {
 
 // How much of a folded series name places a group on the shelf. Ordering only:
 // what makes two series the SAME series is the digest below, not these bytes.
-// Author identities use their own full-name fingerprint and spelling check.
 constexpr size_t SERIES_KEY_NAME_BYTES = 16;
 // Digest of the whole folded name, which is what separates series the 16 bytes
 // above cannot tell apart — "A Song of Ice and Fire" from "A Song of Ice and
@@ -1696,8 +1695,8 @@ bool buildLibraryIndex(const char* rootPath, BuildStats& stats, const bool readM
     stats.unchanged = st.reused;
     stats.enriched = st.enriched;
     return previous.isOpen() && previous.header().foldVersion == CLIX_FOLD_VERSION && st.books == priorCount &&
-           st.reused == priorCount && stats.metadataReused == priorCount && st.unreadableSkipped == 0 && !stats.limitsReached &&
-           !previous.limitsReached();
+           st.reused == priorCount && stats.metadataReused == priorCount && st.unreadableSkipped == 0 &&
+           !stats.limitsReached && !previous.limitsReached();
   };
 
   LOG_DBG("LIBIDX", "phase prepare/prior: %ums", static_cast<unsigned>(millis() - startMs));

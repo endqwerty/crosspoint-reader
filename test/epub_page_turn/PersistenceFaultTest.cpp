@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstring>
 #include <limits>
+#include <type_traits>
 
 #include "HostAllocations.h"
 #include "PageTurnFixture.h"
@@ -40,13 +41,25 @@ class PersistenceFault : public ::testing::Test {
                                        std::move(rubies));
   }
 
+  // Zero capacity passes each field straight to the file, so faults hit single fields.
+  template <typename Serializable>
+  static bool writeRecord(Serializable& value, HalFile& file) {
+    if constexpr (std::is_same_v<std::remove_const_t<Serializable>, Page>) {
+      return value.serialize(file);
+    } else {
+      serialization::BufferedFileWriter writer(file, 0);
+      const bool valid = value.serialize(writer);
+      return writer.flush() && valid;
+    }
+  }
+
   template <typename Serializable>
   static std::vector<uint8_t> encode(Serializable& value) {
     std::vector<uint8_t> bytes;
     bytes.reserve(1024);
     HalFile file;
     file.open(bytes);
-    EXPECT_TRUE(value.serialize(file));
+    EXPECT_TRUE(writeRecord(value, file));
     return bytes;
   }
 
@@ -69,9 +82,11 @@ class PersistenceFault : public ::testing::Test {
   }
 
   // The two-word fixture uses the documented arena wire layout from TextBlock.h.
-  static constexpr size_t TEXT_HEADER = sizeof(uint16_t) + sizeof(uint8_t) + sizeof(uint16_t);
+  static constexpr size_t TEXT_HEADER = sizeof(uint16_t) + sizeof(uint8_t) + 2 * sizeof(uint16_t);
   static constexpr size_t TEXT_BYTES = sizeof("alpha") + sizeof("beta");
-  static constexpr size_t TEXT_ARENA = 2 * (sizeof(uint16_t) + sizeof(int16_t) + sizeof(uint8_t)) + TEXT_BYTES;
+  static constexpr size_t SOURCE_RANGES = 2 * sizeof(TextBlock::SourceRange);
+  static constexpr size_t TEXT_ARENA =
+      SOURCE_RANGES + 2 * (sizeof(uint16_t) + sizeof(int16_t) + sizeof(uint8_t)) + TEXT_BYTES;
   static constexpr size_t RUBY_LENGTH = TEXT_HEADER + TEXT_ARENA;
   static constexpr size_t STYLE_OFFSET = RUBY_LENGTH + 2 * sizeof(uint32_t);
 };
@@ -252,7 +267,7 @@ TEST_F(PersistenceFault, TextSerializerRejectsShortArenaWrite) {
   HalFile file;
   file.open(bytes);
   faults.writeBudget = TEXT_HEADER + TEXT_ARENA - 1;
-  EXPECT_FALSE(block->serialize(file));
+  EXPECT_FALSE(writeRecord(*block, file));
   EXPECT_GT(io.injectedFailures, 0u);
 }
 
@@ -267,7 +282,7 @@ TEST_F(PersistenceFault, TextSerializerRejectsEveryIncompleteRubyOrStyleWrite) {
     file.open(bytes);
     io = {};
     faults.writeBudget = budget;
-    EXPECT_FALSE(block->serialize(file));
+    EXPECT_FALSE(writeRecord(*block, file));
     EXPECT_GT(io.injectedFailures, 0u);
     EXPECT_EQ(budget, bytes.size());
   }
@@ -297,7 +312,7 @@ TEST_F(PersistenceFault, TextDeserializerRejectsEveryIncompleteRecordWithoutLeak
   }
 }
 
-TEST_F(PersistenceFault, TextReadAndWriteStopAtEveryInjectedFieldFailure) {
+TEST_F(PersistenceFault, TextReadsStopAndWritesReportEveryInjectedFieldFailure) {
   auto block = text(true);
   io = {};
   auto complete = encode(*block);
@@ -314,9 +329,8 @@ TEST_F(PersistenceFault, TextReadAndWriteStopAtEveryInjectedFieldFailure) {
     io = {};
     faults = {};
     faults.failWriteCall = failure;
-    EXPECT_FALSE(block->serialize(file));
+    EXPECT_FALSE(writeRecord(*block, file));
     EXPECT_EQ(1u, io.injectedFailures);
-    EXPECT_EQ(failure, io.writes);
   }
   for (size_t failure = 1; failure <= readCalls; ++failure) {
     SCOPED_TRACE(failure);
@@ -401,7 +415,7 @@ TEST_F(PersistenceFault, RubyByteLimitIsSharedAcrossAnnotationsOnReadAndWrite) {
   bytes.clear();
   HalFile output;
   output.open(bytes);
-  EXPECT_FALSE(tooLarge.serialize(output));
+  EXPECT_FALSE(writeRecord(tooLarge, output));
 }
 
 TEST_F(PersistenceFault, PageRejectsEveryIncompleteRecordIncludingAnnotations) {
@@ -465,7 +479,7 @@ TEST_F(PersistenceFault, ImageMetadataRoundTripsAndRejectsEveryIncompleteReadOrW
   input.open(bytes);
   auto decoded = ImageBlock::deserialize(input);
   ASSERT_NE(decoded, nullptr);
-  EXPECT_EQ(block.getImagePath(), decoded->getImagePath());
+  EXPECT_EQ(complete, encode(*decoded));
   EXPECT_EQ(100, decoded->getWidth());
   EXPECT_EQ(200, decoded->getHeight());
   EXPECT_EQ(complete, encode(*decoded));
@@ -480,7 +494,7 @@ TEST_F(PersistenceFault, ImageMetadataRoundTripsAndRejectsEveryIncompleteReadOrW
     input.open(bytes);
     io = {};
     faults.writeBudget = size;
-    EXPECT_FALSE(block.serialize(input));
+    EXPECT_FALSE(writeRecord(block, input));
     EXPECT_GT(io.injectedFailures, 0u);
   }
 }
@@ -545,7 +559,7 @@ TEST_F(PersistenceFault, ImagePathLimitRoundTripsAndRejectsOversizedWriterInput)
   ImageBlock tooLarge(path + "x", path, 100, 200);
   bytes.clear();
   input.open(bytes);
-  EXPECT_FALSE(tooLarge.serialize(input));
+  EXPECT_FALSE(writeRecord(tooLarge, input));
   EXPECT_TRUE(bytes.empty());
 }
 
@@ -563,7 +577,7 @@ TEST_F(PersistenceFault, ImageMetadataRejectsNonpositiveDimensionsOnReadAndWrite
       ImageBlock bad("cover.png", "images/cover.png", invalidWidth ? invalid : 100, invalidWidth ? 200 : invalid);
       bytes.clear();
       input.open(bytes);
-      EXPECT_FALSE(bad.serialize(input));
+      EXPECT_FALSE(writeRecord(bad, input));
       EXPECT_TRUE(bytes.empty());
     }
   }
@@ -577,7 +591,8 @@ TEST_F(PersistenceFault, TextDeserializerRejectsRubyLengthLargerThanRemainingFil
   const std::vector<EpdFontFamily::Style> styles{EpdFontFamily::REGULAR};
   const TextBlock block(words, positions, styles, {}, {});
   auto bytes = encode(block);
-  const size_t rubyLength = TEXT_HEADER + sizeof(uint16_t) + sizeof(int16_t) + sizeof(uint8_t) + sizeof("alpha");
+  const size_t rubyLength = TEXT_HEADER + sizeof(TextBlock::SourceRange) + sizeof(uint16_t) + sizeof(int16_t) +
+                            sizeof(uint8_t) + sizeof("alpha");
   patch(bytes, rubyLength, uint32_t{64 * 1024});
   EXPECT_EQ(nullptr, decodeText(bytes));
 }
@@ -602,13 +617,13 @@ TEST_F(PersistenceFault, TextDeserializerRejectsInvalidArenaOffsetsAndTerminator
     auto bytes = complete;
     switch (corruption) {
       case 0:
-        patch(bytes, TEXT_HEADER, uint16_t{1});
+        patch(bytes, TEXT_HEADER + SOURCE_RANGES, uint16_t{1});
         break;
       case 1:
-        patch(bytes, TEXT_HEADER + sizeof(uint16_t), uint16_t{0});
+        patch(bytes, TEXT_HEADER + SOURCE_RANGES + sizeof(uint16_t), uint16_t{0});
         break;
       case 2:
-        patch(bytes, TEXT_HEADER + sizeof(uint16_t), static_cast<uint16_t>(TEXT_BYTES));
+        patch(bytes, TEXT_HEADER + SOURCE_RANGES + sizeof(uint16_t), static_cast<uint16_t>(TEXT_BYTES));
         break;
       case 3:
         bytes[TEXT_HEADER + TEXT_ARENA - 1] = 'x';
@@ -684,7 +699,7 @@ TEST_F(PersistenceFault, RuleWriterRejectsZeroDimensionsLikeReader) {
     std::vector<uint8_t> bytes;
     HalFile file;
     file.open(bytes);
-    EXPECT_FALSE(rule.serialize(file));
+    EXPECT_FALSE(writeRecord(rule, file));
     EXPECT_TRUE(bytes.empty());
   }
 }

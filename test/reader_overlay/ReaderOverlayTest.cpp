@@ -13,6 +13,7 @@ class ReaderOverlayTest : public testing::Test {
 
   void SetUp() override {
     xteinkPanel = true;
+    eegoA4Panel = false;
     SETTINGS.frequency = 15;
     ASSERT_EQ(RenderLock::held, 0);
     renderer.begin();
@@ -163,9 +164,19 @@ TEST_F(ReaderOverlayTest, RendererPromotionStillCleansExactlyOnce) {
   EXPECT_EQ(display.lastRefresh, HalDisplay::FAST_REFRESH);
 }
 
-TEST_F(ReaderOverlayTest, OtherPanelsKeepExistingSnapshotRestore) {
+TEST_F(ReaderOverlayTest, OtherPanelsRerenderPagesShownWithGrays) {
   xteinkPanel = false;
   snapshot(true);
+  reader.closeOverlayToPage();
+  EXPECT_EQ(reader.updateRequests, 1);
+  EXPECT_EQ(renderer.restores, 0);
+  EXPECT_EQ(display.refreshCount, 0u);
+  expectClosed();
+}
+
+TEST_F(ReaderOverlayTest, OtherPanelsRestoreMonochromePagesWithoutTheCleanupCadence) {
+  xteinkPanel = false;
+  snapshot(false);
   reader.closeOverlayToPage();
   EXPECT_EQ(reader.updateRequests, 0);
   EXPECT_EQ(display.refreshCount, 1u);
@@ -335,4 +346,14 @@ TEST_F(ReaderOverlayTest, PushedScreenCannotInheritParentHeaderBackTarget) {
   ASSERT_TRUE(HeaderBackTapTarget::contains(15, 25));
   manager.transitionForTest();
   EXPECT_FALSE(HeaderBackTapTarget::contains(15, 25));
+}
+
+TEST_F(ReaderOverlayTest, A4AlwaysRerendersAfterOverlayWithScheduledCleanup) {
+  eegoA4Panel = true;
+  snapshot(false);
+  reader.closeOverlayToPage();
+  EXPECT_EQ(reader.updateRequests, 1);
+  EXPECT_EQ(renderer.restores, 0);
+  EXPECT_EQ(reader.pagesUntilFullRefresh, 1);
+  expectClosed();
 }

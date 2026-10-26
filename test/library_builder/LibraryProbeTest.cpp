@@ -48,7 +48,10 @@ std::string uuidFor(const unsigned book) {
 
 uint64_t digest(const std::vector<uint8_t>& bytes) {
   uint64_t hash = 14695981039346656037ULL;
-  for (const uint8_t b : bytes) {
+  EXPECT_EQ(bytes[offsetof(ClixHeader, foldVersion)], CLIX_FOLD_VERSION);
+  // Keep the recorded fold-7 digest comparable across header-only version bumps.
+  for (size_t i = 0; i < bytes.size(); ++i) {
+    const uint8_t b = i == offsetof(ClixHeader, foldVersion) ? 7 : bytes[i];
     hash ^= b;
     hash *= 1099511628211ULL;
   }
@@ -201,24 +204,25 @@ TEST_F(LibraryProbeTest, ChangedCardsMatchTheStagingBuilderByteForByte) {
     uint64_t expectedIndex;
     unsigned expectedParses;
   };
-  // Digests recorded from the staging-only builder at b020e905.
+  // Digests recorded from the staging-only builder at b020e905, then again for
+  // upstream's author key; the other bytes did not change.
   const Scenario scenarios[] = {
-      {"first-modified", [] { fake::files[bookPath(0, 0)]->time++; }, 0xde7af24d01e6e907ULL, 1},
+      {"first-modified", [] { fake::files[bookPath(0, 0)]->time++; }, 0xa7aa57a9de37c153ULL, 1},
       {"last-modified", [] { fake::files[bookPath(AUTHORS - 1, TITLES_PER_AUTHOR - 1)]->time++; },
-       0x4d2c3901bdbb9b99ULL, 1},
-      {"middle-grown", [] { fake::files[bookPath(37, 4)]->bytes.push_back('y'); }, 0x7d496c11cd3e1adfULL, 1},
-      {"unknown-mtime", [] { fake::files[bookPath(20, 1)]->time = 0; }, 0xe8144ae2c836b3cfULL, 1},
+       0x08d19e968000fa45ULL, 1},
+      {"middle-grown", [] { fake::files[bookPath(37, 4)]->bytes.push_back('y'); }, 0x510e27d60421d793ULL, 1},
+      {"unknown-mtime", [] { fake::files[bookPath(20, 1)]->time = 0; }, 0x52244bcbffd14c6fULL, 1},
       {"added-in-folder", [] { fake::add(authorDir(40) + "/Title 010/Title 010.epub", std::string(5000, 'n'), 9000); },
-       0x9cc98e34c6eeb281ULL, 1},
+       0x4ea92bdcf980ad11ULL, 1},
       {"added-new-folder", [] { fake::add("/Zed Author/New Book/New Book.epub", std::string(5001, 'n'), 9001); },
-       0x2942ef411eda9e6cULL, 1},
-      {"removed-first", [] { Storage.remove(bookPath(0, 0).c_str()); }, 0x8bf17332344c7621ULL, 0},
+       0xe1f9e84f52876140ULL, 1},
+      {"removed-first", [] { Storage.remove(bookPath(0, 0).c_str()); }, 0x223d10180f091d91ULL, 0},
       {"removed-last", [] { Storage.remove(bookPath(AUTHORS - 1, TITLES_PER_AUTHOR - 1).c_str()); },
-       0x541a9c3a053c4247ULL, 0},
+       0xf5aad8a97e09198bULL, 0},
       {"renamed-file",
        [] { Storage.rename(bookPath(12, 5).c_str(), (authorDir(12) + "/Title 005/Renamed.epub").c_str()); },
-       0x26aa169f7bf99ce6ULL, 1},
-      {"renamed-folder", [] { Storage.rename(authorDir(30).c_str(), "/Author 30 renamed"); }, 0x3ce574eedbaba2e7ULL,
+       0x35275fc49cadaa7aULL, 1},
+      {"renamed-folder", [] { Storage.rename(authorDir(30).c_str(), "/Author 30 renamed"); }, 0x93ecd83aa0cee273ULL,
        TITLES_PER_AUTHOR},
   };
   for (const Scenario& scenario : scenarios) {
