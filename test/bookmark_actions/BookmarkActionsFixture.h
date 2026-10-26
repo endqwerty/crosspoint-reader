@@ -276,6 +276,8 @@ struct UITheme {
 struct UiListActivity {
   bool entering = false;
   void onEnter() { entering = true; }
+  static fui::ListProps makeListProps() { return {}; }
+  static fui::Insets safeAreaContentMargin(const RendererFixture&) { return {}; }
 };
 struct MappedInputManager {
   enum class Button { Confirm, Back };

@@ -32,7 +32,7 @@ class LibraryStagingTest : public testing::Test {
       ASSERT_TRUE(library::buildLibraryIndex("/", stats, enabled));
       ASSERT_TRUE(previous.open("/.crosspoint/library.idx"));
       ASSERT_TRUE(previous.readRecord(0, oldRecord));
-      prior = {library::fnv1a64(path.data(), path.size()), 4, oldRecord.firstSeen, 0};
+      prior = {library::clixPathHash(path.data(), path.size()), 4, oldRecord.firstSeen, 0};
       state.previous = &previous;
       state.prior = &prior;
       state.priorCount = 1;
@@ -121,7 +121,7 @@ TEST_F(LibraryStagingTest, FreshMetadataAndFilenameFallbackKeepStagedBytes) {
       EXPECT_EQ(staged.record.metadataStatus, !extraction ? library::CLIX_METADATA_NOT_ATTEMPTED
                                               : mode == 2 ? library::CLIX_METADATA_FAILED
                                                           : library::CLIX_METADATA_EXTRACTED);
-      const auto hash = library::fnv1a64(reinterpret_cast<const char*>(&staged), sizeof(staged));
+      const auto hash = fnv1a::hash64(&staged, sizeof(staged));
       std::printf("STAGING_BYTES name=%s mode=%u hash=%016llx\n", fileName, mode,
                   static_cast<unsigned long long>(hash));
     }

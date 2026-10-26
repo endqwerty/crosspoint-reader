@@ -10,6 +10,7 @@
 
 class HalDisplay {
  public:
+  bool displayRetainedGrayscaleOverlay(uint16_t, uint16_t, uint16_t, uint16_t, bool) { return false; }
   enum RefreshMode { FULL_REFRESH, HALF_REFRESH, FAST_REFRESH };
   enum class GrayscaleMode { Overlay, Absolute };
   enum class GrayscaleBase { Separate, Combined };
@@ -47,6 +48,9 @@ class HalDisplay {
     ++refreshCount;
     committed = true;
   }
+  void displayWindow(uint16_t, uint16_t, uint16_t, uint16_t, bool turnOff) {
+    displayBuffer(RefreshMode::FAST_REFRESH, turnOff);
+  }
   void displayBufferAsync(RefreshMode mode) {
     displayBuffer(mode, false);
     committed = false;
@@ -75,6 +79,7 @@ class HalDisplay {
     ++grayRefreshCount;
     committed = true;
   }
+  void displayGrayBuffer(bool turnOffScreen, void (*)(void*), void*) { displayGrayBuffer(turnOffScreen); }
   void writeGrayscalePlaneStrip(bool, const uint8_t*, uint16_t, uint16_t) {}
   void drawImage(const uint8_t*, uint16_t, uint16_t, uint16_t, uint16_t) {}
   uint8_t* lendFrameBufferStorage(uint32_t*) { return nullptr; }

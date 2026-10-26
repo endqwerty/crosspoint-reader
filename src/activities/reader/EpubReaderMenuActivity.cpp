@@ -5,6 +5,8 @@
 #include <HalFrontlight.h>
 #include <I18n.h>
 
+#include <algorithm>
+
 #include "AutoTurnIntervals.h"
 #include "CrossPointSettings.h"
 #include "KOReaderCredentialStore.h"
@@ -251,7 +253,7 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
 
   fui::ListProps props = makeListProps();
   props.items = menuRowItems;
-  props.count = static_cast<uint16_t>(menuItems.size());
+  props.count = static_cast<uint16_t>(std::min(menuItems.size(), MAX_MENU_ITEMS));
   props.action = ACTION_ROW;
   props.valueInset = 8;  // air between the value and the row edge
   // Label at the value's font size: both sides of the row read as one unit.

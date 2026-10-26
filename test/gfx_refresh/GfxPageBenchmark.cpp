@@ -54,11 +54,10 @@ bool measureCase(GfxRenderer::Orientation orientation, Scene scene, bool prewarm
   }
   const auto& old = results[0];
   const auto& current = results[1];
-  std::printf("%s,%s,%s,%d,%.1f,%.1f,%.2f,%u,%u,%u,%u,%u,%u,%u,%u\n", sceneName(scene), orientationName(orientation),
+  std::printf("%s,%s,%s,%d,%.1f,%.1f,%.2f,%u,%u,%u,%u\n", sceneName(scene), orientationName(orientation),
               prewarm ? "prewarmed" : "cold-font", samples, old.medianUs, current.medianUs,
               old.medianUs / current.medianUs, old.stats.pageTraversals, current.stats.pageTraversals,
-              old.stats.textDrawCalls, current.stats.textDrawCalls, old.stats.bitmapCalls, current.stats.bitmapCalls,
-              old.stats.cacheMisses, current.stats.cacheMisses);
+              old.stats.textDrawCalls, current.stats.textDrawCalls);
   return true;
 }
 }  // namespace
@@ -74,11 +73,10 @@ int main(int argc, char** argv) {
     return 2;
   }
   std::puts("# Host CPU composition only: no ESP32 timing, SPI, panel BUSY, SD I/O, optical ghosting or prewarm time.");
-  std::puts("# Real compressed Noto Serif 14; two grayscale planes; identical bytes; unchanged BW; overlay mode.");
+  std::puts("# Real compressed Noto Sans 14; two grayscale planes; identical bytes; unchanged BW; overlay mode.");
   std::puts(
       "scene,orientation,font_cache,samples,legacy_median_us,full_height_median_us,host_speedup,"
-      "legacy_page_passes,full_page_passes,legacy_text_calls,full_text_calls,legacy_bitmap_calls,"
-      "full_bitmap_calls,legacy_decompression_misses,full_decompression_misses");
+      "legacy_page_passes,full_page_passes,legacy_text_calls,full_text_calls");
   for (const auto orientation : {GfxRenderer::Portrait, GfxRenderer::PortraitInverted, GfxRenderer::LandscapeClockwise,
                                  GfxRenderer::LandscapeCounterClockwise}) {
     for (const auto scene : {Scene::Prose, Scene::Multilingual, Scene::EdgeCases}) {

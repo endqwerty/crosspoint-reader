@@ -271,8 +271,7 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     toggle(StrId::STR_SHOW_HIDDEN_FILES, &S::showHiddenFiles, "showHiddenFiles", StrId::STR_CAT_SYSTEM),
     toggle(StrId::STR_SHOW_FILE_EXTENSIONS, &S::showFileExtensions, "showFileExtensions", StrId::STR_CAT_SYSTEM),
     toggle(StrId::STR_LIBRARY_USE_METADATA, &S::libraryUseMetadata, "libraryUseMetadata", StrId::STR_CAT_SYSTEM),
-    toggle(StrId::STR_LIBRARY_RECENT_OPENED_ONLY, &S::libraryRecentOpenedOnly, "libraryRecentOpenedOnly",
-           StrId::STR_CAT_SYSTEM),
+    // Fork: no libraryRecentOpenedOnly row; the fork Library's Recent tab lists only opened books.
     toggle(StrId::STR_LIBRARY_GROUP_SERIES, &S::libraryGroupBySeries, "libraryGroupBySeries", StrId::STR_CAT_SYSTEM),
     toggle(StrId::STR_REMOVE_READ_FROM_RECENTS, &S::removeReadBooksFromRecents, "removeReadBooksFromRecents",
            StrId::STR_CAT_SYSTEM),
