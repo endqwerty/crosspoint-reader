@@ -27,6 +27,8 @@ Coverage includes:
   expand/collapse, and visible-row storage bounded independently of total books.
 - Child cancellation, index release/reopen, reopen failure, render-lock acquisition
   in callbacks, and swallowed held-button releases.
+- The author heading in search results opening all of that author's books, and
+  Back, tab changes, grouping changes and deletions leaving that view.
 - Cancelled/failed deletion preserving caches and recents, successful deletion
   clearing them once, and independent favorite/reading-state changes.
 - Popup count bounds, touch action values, explicit Back cancellation, and safe

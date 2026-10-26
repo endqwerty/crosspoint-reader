@@ -23,6 +23,8 @@
 
 #include "LibraryUiStrings.h"
 
+#define FREEINK_CAP_TOUCH 1
+
 #define LOG_ERR(...) ((void)0)
 #define LOG_INF(...) ((void)0)
 #define LOG_DBG(...) ((void)0)
@@ -117,6 +119,11 @@ struct StorageFake {
   bool exists(const char*) const { return true; }
 };
 inline StorageFake Storage;
+inline bool removeBookFile(const std::string& path) {
+  if (!Storage.remove(path.c_str())) return false;
+  clearBookCache(path);
+  return true;
+}
 namespace library {
 enum class SortOrder : uint8_t {
   AddedAsc,
@@ -245,6 +252,7 @@ struct Index {
     return true;
   }
   bool readAuthor(const ClixRecord& r, std::string& text);
+  bool readAuthorIdentity(const ClixRecord& r, std::string& text);
   bool readAuthorSort(const ClixRecord& r, std::string& text) {
     text = books[r.nameOff].authorSort;
     return true;
@@ -409,6 +417,7 @@ struct Activity {
 };
 struct UiTabListActivity {
   static void onEnter() {}
+  static fui::ListProps makeListProps() { return {}; }
 };
 struct KeyboardResult {
   std::string text;
@@ -510,6 +519,15 @@ class LibraryListActivity : public Activity, public UiTabListActivity {
   bool navigationStartedOnTabs = false;
   std::array<fui::ListNav, 4> navs;
   fui::ListNav expandedNav;
+  bool authorOnly = false;
+  std::string authorOnlyId;
+  fui::ListNav searchNav, searchGroupsNav;
+  bool searchAuthorOpen() const { return selectedGroup >= 0 && !query.empty() && isAuthorSort(sortOrder); }
+  static void authorHeadingTrampoline(const fui::ActionEvent&, void*);
+  void toggleAuthorOnly(int);
+  void leaveAuthorOnly();
+  void closeSwipeDelete() {}
+  void configureSwipeDelete(UiScreen&, fui::ListProps&) {}
   MappedInputManager mappedInput;
   ButtonNavigator buttonNavigator;
   AppFake app;
@@ -522,7 +540,8 @@ class LibraryListActivity : public Activity, public UiTabListActivity {
   std::unique_ptr<Child> child;
   std::function<void(const ActivityResult&)> callback;
   bool childStartedWithIndexOpen = false;
-  static constexpr int ACTION_SEARCH = 5, ACTION_OPTIONS = 6, ACTION_ROW = 7, ACTION_REBUILD = 8, ACTION_BACK = 9;
+  static constexpr int ACTION_SEARCH = 5, ACTION_OPTIONS = 6, ACTION_ROW = 7, ACTION_REBUILD = 8, ACTION_BACK = 9,
+                       ACTION_AUTHOR_HEADING = 10;
   static void searchActionTrampoline(const fui::ActionEvent&, void*) {}
   static void rebuildActionTrampoline(const fui::ActionEvent&, void*);
   static void optionsActionTrampoline(const fui::ActionEvent&, void*) {}

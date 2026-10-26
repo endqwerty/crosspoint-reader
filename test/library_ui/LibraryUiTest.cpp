@@ -1706,6 +1706,166 @@ TEST_F(LibraryUiTest, HeaderBackUsesTheSameGroupSearchAndHomeStagesAsPhysicalBac
   }
 }
 
+static void openSearchedAuthor(LibraryListActivity& ui, const char* query, int group = 0) {
+  ui.query = query;
+  ui.selectTab(AUTHOR_TAB, false);
+  ui.activateIndex(group);
+}
+
+static void tapAuthorHeading(LibraryListActivity& ui) {
+  RenderLock dispatch(ui);
+  const int locks = locksTaken;
+  fui::ActionEvent event{};
+  event.value = 0;
+  LibraryListActivity::authorHeadingTrampoline(event, &ui);
+  EXPECT_EQ(locksTaken, locks) << "touch callbacks already hold the render lock";
+}
+
+TEST_F(LibraryUiTest, AuthorHeadingSwitchesBetweenMatchesAndAllBooksByTheAuthor) {
+  LibraryListActivity ui;
+  populate(ui);
+  openSearchedAuthor(ui, "gamma");
+  ASSERT_EQ(ui.listCount(), 1);
+  const std::string title = ui.groupTitle;
+  UiScreen results;
+  ui.buildRows(results);
+  EXPECT_EQ(results.props.sectionHeadingAction, LibraryListActivity::ACTION_AUTHOR_HEADING);
+  ASSERT_NE(results.props.items[0].sectionHeading, nullptr);
+  EXPECT_EQ(results.props.items[0].sectionHeading, title);
+
+  tapAuthorHeading(ui);
+  ASSERT_EQ(ui.listCount(), 2);
+  EXPECT_EQ(ui.groupTitle, title);
+  EXPECT_EQ(ui.query, "gamma");
+  std::string path, bookTitle;
+  ASSERT_TRUE(ui.resolveBook(0, path, bookTitle));
+  EXPECT_EQ(path, "/book1");
+  ASSERT_TRUE(ui.resolveBook(1, path, bookTitle));
+  EXPECT_EQ(path, "/book3");
+  UiScreen all;
+  ui.buildRows(all);
+  ASSERT_EQ(all.props.itemsWindowCount, 2);
+  EXPECT_NE(all.props.items[0].sectionHeading, nullptr);
+  EXPECT_EQ(all.props.items[1].sectionHeading, nullptr);
+
+  tapAuthorHeading(ui);
+  ASSERT_EQ(ui.listCount(), 1);
+  ASSERT_TRUE(ui.resolveBook(0, path, bookTitle));
+  EXPECT_EQ(path, "/book3");
+  EXPECT_EQ(ui.groupTitle, title);
+}
+
+TEST_F(LibraryUiTest, BackFromAllBooksByAnAuthorRetracesEveryStage) {
+  LibraryListActivity ui;
+  populate(ui);
+  openSearchedAuthor(ui, "long", 1);
+  ASSERT_EQ(ui.selectedGroup, 1);
+  tapAuthorHeading(ui);
+  EXPECT_TRUE(ui.authorOnly);
+  ui.handleBackAction();
+  EXPECT_FALSE(ui.authorOnly);
+  EXPECT_EQ(ui.selectedGroup, 1);
+  ui.handleBackAction();
+  EXPECT_TRUE(ui.groupsCollapsed);
+  EXPECT_EQ(ui.activeNav().selected, 2);
+  EXPECT_EQ(ui.listCount(), 2);
+  ui.handleBackAction();
+  EXPECT_TRUE(ui.query.empty());
+  EXPECT_EQ(ui.homes, 0);
+}
+
+TEST_F(LibraryUiTest, AuthorHeadingIsOnlyATargetInSearchResults) {
+  LibraryListActivity ui;
+  populate(ui);
+  ui.selectTab(AUTHOR_TAB, false);
+  ui.activateIndex(0);
+  UiScreen screen;
+  ui.buildRows(screen);
+  EXPECT_EQ(screen.props.sectionHeadingAction, fui::NO_ACTION);
+  EXPECT_EQ(screen.props.items[0].sectionHeading, nullptr);
+  tapAuthorHeading(ui);
+  EXPECT_FALSE(ui.authorOnly);
+
+  SETTINGS.libraryGroupBySeries = true;
+  openSearchedAuthor(ui, "long");
+  UiScreen series;
+  ui.buildRows(series);
+  EXPECT_EQ(series.props.sectionHeadingAction, fui::NO_ACTION);
+}
+
+TEST_F(LibraryUiTest, LeavingTheAuthorTabOrItsGroupingEndsTheAuthorView) {
+  for (const bool grouping : {false, true}) {
+    LibraryListActivity ui;
+    populate(ui);
+    openSearchedAuthor(ui, "gamma");
+    tapAuthorHeading(ui);
+    ASSERT_TRUE(ui.authorOnly);
+    if (grouping) {
+      ui.openGrouping();
+      ui.returnChild(menu(2));
+      EXPECT_TRUE(isSeriesSort(ui.sortOrder));
+    } else {
+      ui.selectTab(TITLE_TAB, false);
+    }
+    EXPECT_FALSE(ui.authorOnly);
+    EXPECT_EQ(ui.totalBookRowCount(), 1);
+    SETTINGS = {};
+  }
+}
+
+TEST_F(LibraryUiTest, GroupListFromTheAuthorViewShowsTheSearchResults) {
+  LibraryListActivity ui;
+  populate(ui);
+  openSearchedAuthor(ui, "long", 1);
+  tapAuthorHeading(ui);
+  ASSERT_TRUE(ui.collapseGroups(0));
+  EXPECT_FALSE(ui.authorOnly);
+  EXPECT_TRUE(ui.groupsCollapsed);
+  EXPECT_EQ(ui.listCount(), 2);
+  EXPECT_EQ(ui.activeNav().selected, 2);
+}
+
+TEST_F(LibraryUiTest, DeletingTheOnlyMatchFromTheAuthorViewReturnsToTheGroupList) {
+  LibraryListActivity ui;
+  populate(ui);
+  ui.onEnter();
+  openSearchedAuthor(ui, "gamma");
+  tapAuthorHeading(ui);
+  ASSERT_EQ(ui.listCount(), 2);
+  ui.rebuildHook = [](library::Index& index) {
+    index.books.erase(index.books.begin() + 2);
+    index.permutations = {};
+  };
+  ui.promptDeleteBook("/book3", "Gamma");
+  ui.returnChild({false, {}});
+  EXPECT_TRUE(ui.authorOnly);
+  EXPECT_EQ(ui.bookRowCount(), 1);
+  ui.handleBackAction();
+  EXPECT_FALSE(ui.authorOnly);
+  EXPECT_EQ(ui.selectedGroup, -1);
+  EXPECT_EQ(ui.listCount(), 0);
+  EXPECT_EQ(ui.activeNav().selected, 0);
+  ui.handleBackAction();
+  EXPECT_TRUE(ui.query.empty());
+}
+
+TEST_F(LibraryUiTest, AuthorViewKeepsInitialsOnlyNamesApartAndReportsReadErrors) {
+  LibraryListActivity ui;
+  populate(ui);
+  ui.index.books[0].author = ui.index.books[2].author = "A. B.";
+  ui.index.books[3].author = "C. D.";
+  openSearchedAuthor(ui, "gamma");
+  tapAuthorHeading(ui);
+  EXPECT_EQ(ui.listCount(), 2);
+  tapAuthorHeading(ui);
+  ASSERT_EQ(ui.listCount(), 1);
+
+  ui.index.failOrdinal = 3;
+  tapAuthorHeading(ui);
+  EXPECT_TRUE(ui.filterFailed);
+  EXPECT_EQ(ui.listCount(), 0);
+}
+
 TEST_F(LibraryUiTest, DetailsAreLazyAndReturnToTheSameAuthorGroupAndSelection) {
   LibraryListActivity ui;
   populate(ui);

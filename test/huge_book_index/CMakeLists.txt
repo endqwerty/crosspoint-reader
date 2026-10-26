@@ -21,6 +21,7 @@ target_include_directories(HugeBookIndexTest PRIVATE
   ${REPO_ROOT}/lib/Memory
   ${REPO_ROOT}/lib/Utf8
   ${REPO_ROOT}/lib/XmlParserUtils
+  ${REPO_ROOT}/lib/AsciiText
 )
 
 target_link_libraries(HugeBookIndexTest PRIVATE

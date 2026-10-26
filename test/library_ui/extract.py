@@ -8,7 +8,7 @@ out = pathlib.Path(sys.argv[2])
 methods = '''onEnter onExit swallowHeldReleases selectedEntry showingRecents openSelectedBook activateIndex
 onRowLongPress promptRemoveRecentBook openSearch stepTab onTabAction selectTab toggleSortDirection tabCount activeTab
 headerTitle totalBookRowCount bookRowCount browsesGroups listCount rowFor groupable titleInitialFor buildGroupStarts groupForBook collapseGroups expandGroup
-restoreExpandedList applyFilter refilterAfterBookChange filterBooks rowTextFor authorFor handleBackAction backActionTrampoline handleCustomInput handleButtons navigateButtons buildRows formatInitialHeading authorHeadingFor formatAuthorHeading'''.split()
+restoreExpandedList applyFilter refilterAfterBookChange filterBooks rowTextFor authorFor handleBackAction backActionTrampoline authorHeadingTrampoline toggleAuthorOnly leaveAuthorOnly handleCustomInput handleButtons navigateButtons buildRows formatInitialHeading authorHeadingFor formatAuthorHeading'''.split()
 optional = '''seriesFor resolveBook promptDeleteBook openBookDetails openBookOptions openOptions openGrouping openShelfFilter refreshLibrary captureRefreshSelection restoreRefreshSelection releaseIndexForChild restoreIndexAfterChild'''.split()
 
 def extract(marker, source=source):
@@ -42,7 +42,8 @@ home_source = (repo / 'src/activities/home/HomeActivity.cpp').read_text()
 chunks.append(extract('HomeActivity::fillCoverGridFromLibrary(', home_source))
 # Share the real return contract with the UI; storage remains simulated.
 index_source = (repo / 'lib/LibraryIndex/LibraryIndexFile.cpp').read_text()
-author_reader = extract('LibraryIndexFile::readAuthor(', index_source)
+author_reader = '\n'.join(extract('LibraryIndexFile::' + method + '(', index_source)
+                          for method in ['readAuthor', 'readAuthorIdentity'])
 chunks.append('namespace library {\n' + author_reader.replace('LibraryIndexFile::', 'Index::') + '\n}')
 text = '\n\n'.join(chunks)
 keys = sorted(set(re.findall(r'\bSTR_[A-Z0-9_]+', text)))
