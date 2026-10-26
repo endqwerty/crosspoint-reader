@@ -26,7 +26,7 @@ fi
 CROSSINK_REMOTE="crossink"
 CROSSINK_URL="https://github.com/uxjulia/CrossInk.git"
 # The build matrix of .github/workflows/ci.yml, for check --full.
-CI_ENVS="default sticky x4pro x4c papermono metalio_eink4 eego_a4 picco onepage"
+CI_ENVS="default sticky x4pro x4c papermono metalio_eink4 eego_a4 picco onepage ws397 m5paper_v11 lilygo_t5s3 papers3"
 
 die() {
   echo "fork-workflow: $*" >&2

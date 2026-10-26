@@ -14,7 +14,7 @@ def between(start, end):
 
 load = between("  bool progressLoaded = false;", "  // A finished book reopens on its last page.")
 save = between("bool EpubReaderActivity::saveProgress(", "void EpubReaderActivity::rememberCurrentContentOffset(")
-save_after_render = between("  if (currentSpineIndex != lastSavedSpineIndex ||", "  showPendingSyncSaveError();")
+save_after_render = between("  const ReaderProgressState::Position progress{", "  showPendingSyncSaveError();")
 
 harness = r"""
 #include <algorithm>
@@ -25,6 +25,7 @@ harness = r"""
 #include <memory>
 #include <optional>
 #include <string>
+#include "ReaderProgressState.h"
 #define LOG_ERR(...) ((void)0)
 #define LOG_DBG(...) ((void)0)
 struct HalFile {
@@ -78,12 +79,11 @@ struct EpubReaderActivity {
   std::optional<uint32_t> cachedVisibleTextOffset;
   std::optional<uint32_t> currentPageVisibleOffset;
   int fallbackSpineIndex = -1;
-  int lastSavedSpineIndex = -1;
-  int lastSavedPage = -1;
-  int lastSavedPageCount = -1;
+  ReaderProgressState progressState;
   bool lastSavedAtEnd = false;
   bool onLastPageOfBook() const { return currentSpineIndex == 4 && section->currentPage == 9; }
-  bool saveProgress(int spineIndex, int currentPage, int pageCount);
+  bool saveProgress(int spineIndex, int currentPage, int pageCount,
+                    std::optional<uint32_t> offset = std::nullopt);
   void load() {
 """ + load + r"""
   }
@@ -92,7 +92,6 @@ struct EpubReaderActivity {
       section = std::make_unique<Section>();
       section->currentPage = nextPageNumber;
     }
-    const int estimatedTotalPages = section->estimatedTotalPages();
 """ + save_after_render + r"""
   }
   void show(int spine, int page) {
@@ -189,6 +188,7 @@ with tempfile.TemporaryDirectory(prefix="epub-saved-page-") as directory:
     path = Path(directory)
     (path / "test.cpp").write_text(harness)
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
+                    "-I" + str(ROOT / "src/activities/reader"),
                     str(path / "test.cpp"), "-o", str(path / "test")], check=True)
     subprocess.run([str(path / "test")], check=True)
 print("EPUB saved page tests passed")

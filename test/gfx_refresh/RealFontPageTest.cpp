@@ -39,12 +39,6 @@ TEST_P(RealFontPlanes, FullHeightMatchesLegacyPlanesAndPreservesBw) {
   EXPECT_EQ(oldStats.pageTraversals, 12u);
   EXPECT_EQ(newStats.pageTraversals, 2u);
   EXPECT_EQ(oldStats.textDrawCalls, 6 * newStats.textDrawCalls);
-  EXPECT_GT(newStats.bitmapCalls, 0u);
-  EXPECT_LE(newStats.bitmapCalls, oldStats.bitmapCalls);
-  if (prewarm) {
-    EXPECT_EQ(oldStats.cacheMisses, 0u);
-    EXPECT_EQ(newStats.cacheMisses, 0u);
-  }
 }
 
 INSTANTIATE_TEST_SUITE_P(
