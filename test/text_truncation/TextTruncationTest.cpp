@@ -9,6 +9,13 @@
 #include "RealFontPage.h"
 
 namespace {
+void removeLastCodepoint(std::string& str) {
+  if (str.empty()) return;
+  size_t pos = str.size() - 1;
+  while (pos > 0 && (static_cast<unsigned char>(str[pos]) & 0xC0) == 0x80) --pos;
+  str.resize(pos);
+}
+
 // Frozen r11 behavior, including exact-fit and narrow-width ellipsis handling.
 std::string legacyTruncatedText(const GfxRenderer& renderer, const char* text, int maxWidth,
                                 EpdFontFamily::Style style) {
@@ -18,7 +25,7 @@ std::string legacyTruncatedText(const GfxRenderer& renderer, const char* text, i
   const int textWidth = renderer.getTextWidth(page_test::FONT_ID, item.c_str(), style);
   if (textWidth <= maxWidth) return item;
   while (!item.empty() && renderer.getTextWidth(page_test::FONT_ID, (item + ellipsis).c_str(), style) >= maxWidth) {
-    utf8RemoveLastChar(item);
+    removeLastCodepoint(item);
   }
   return item.empty() ? ellipsis : item + ellipsis;
 }

@@ -28,6 +28,12 @@ add_library(image_decoders_host STATIC
 target_include_directories(image_decoders_host SYSTEM PUBLIC ${png_src} ${jpeg_src})
 target_include_directories(image_decoders_host PRIVATE stubs)
 target_compile_definitions(image_decoders_host PUBLIC __LINUX__ PNG_MAX_BUFFERED_PIXELS=16416)
+if(CROSSPOINT_TEST_SANITIZERS)
+  # PNGdec's inflate and JPEGDEC use unaligned word access, and JPEGDEC's Huffman
+  # table setup shifts by a negative count for short codes. The dependencies stay
+  # unpatched, so only those two checks are off.
+  target_compile_options(image_decoders_host PRIVATE -fno-sanitize=alignment,shift)
+endif()
 
 set(converters "${REPO_ROOT}/lib/Epub/Epub/converters")
 set(image_test_includes

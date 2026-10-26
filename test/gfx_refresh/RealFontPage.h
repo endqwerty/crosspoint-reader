@@ -21,8 +21,6 @@ enum class Scene { Prose, Multilingual, EdgeCases };
 struct CompositionStats {
   uint32_t pageTraversals = 0;
   uint32_t textDrawCalls = 0;
-  uint32_t bitmapCalls = 0;
-  uint32_t cacheMisses = 0;
 };
 
 // Host-only fixture storage. None of these result buffers is linked into firmware.

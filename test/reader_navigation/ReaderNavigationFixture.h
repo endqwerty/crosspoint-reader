@@ -7,6 +7,8 @@
 #include <tuple>
 #include <vector>
 
+#include "../reader_ble_stub/ReaderBleStub.h"
+
 namespace haptic_feedback {
 inline int taps = 0;
 inline int holds = 0;
@@ -137,9 +139,16 @@ class EpubReaderActivity : public ReaderActivity {
   bool pendingBuildError = false;
   int pendingManualTurn = 0;
   bool pendingManualTurnTouch = false;
+  int8_t pendingTurnDirection = 0;
   unsigned long lastPageTurnTime = 0;
   unsigned long pageTurnDuration = 500;
   int deferredClears = 0;
+  int idleBuildTicks = 0;
+  bool backgroundBuildTick() {
+    ++idleBuildTicks;
+    return false;
+  }
+  void idlePrewarmTick() {}
 
   bool pageTurn(bool forward) override;
   bool skipPages(int amount) override;

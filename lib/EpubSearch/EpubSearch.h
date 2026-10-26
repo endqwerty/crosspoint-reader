@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Epub/VisibleTextUtils.h>
 #include <Print.h>
 #include <expat.h>
 
@@ -106,9 +107,8 @@ class ChapterSearch final : public Print {
   uint8_t trailing[MAX_RESULTS] = {};
   uint16_t snippetLengths[MAX_RESULTS] = {};
   unsigned depth = 0;
-  unsigned nonVisibleDepth = 0;
+  VisibleTextUtils::Scope scope;
   unsigned hiddenDepth = 0;
-  bool insideBody = false;
   bool sawBody = false;
   bool previousSpace = true;
   Lex lex = Lex::Text;

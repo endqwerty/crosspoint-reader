@@ -52,6 +52,7 @@ struct RecoverySection {
     return static_cast<uint16_t>(offset / 100);
   }
   std::optional<uint16_t> findAnchor(const std::string&) const { return 42; }
+  std::optional<uint16_t> findUnindexedAnchor(const std::string&) const { return std::nullopt; }
   std::unique_ptr<RecoveryPage> loadPage(int page) {
     storage.lastRead = page;
     if (storage.failRead) return nullptr;
@@ -75,6 +76,10 @@ struct EpubReaderActivity {
   bool epub = true;
   RecoveryRenderer renderer;
   ReaderProgressState progressState;
+  std::optional<ReaderProgressState::Position> displayedPosition;
+  bool finishedScreenShown = false;
+  bool lastSavedAtEnd = false;
+  bool onLastPageOfBook() const { return false; }
   ReaderNavigationHistory navigationHistory;
   int currentSpineIndex = 2;
   int nextPageNumber = 5;
@@ -88,6 +93,8 @@ struct EpubReaderActivity {
   bool pendingPercentJump = false;
   bool pendingLastPageJump = false;
   bool pendingBuildError = false;
+  bool makeRoomForChapterBuild() { return true; }
+  void showBuildError(const char* = nullptr) { pendingBuildError = true; }
   bool buildHeapPaused = false;
   int pendingManualTurn = 0;
   float pendingSpineProgress = 0;
@@ -101,7 +108,7 @@ struct EpubReaderActivity {
   int orientedMarginTop = 0, orientedMarginRight = 0, orientedMarginBottom = 0, orientedMarginLeft = 0;
   unsigned long lastRenderCompleteMs = 0;
   unsigned long lastPageTurnTime = 0;
-  int idlePrewarmSpine = -1, idlePrewarmPage = -1;
+  int idlePrewarmSpine = -1, idlePrewarmPage = -1, idlePrewarmOffset = 0;
   int updates = 0;
   int renderedPage = -1;
   int saves = 0;

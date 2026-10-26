@@ -39,12 +39,12 @@ TEST_F(BookMetadataCacheTest, ExistingWriterRoundTripsWithoutChangingFormat) {
   EXPECT_EQ(reader.getSpineEntry(2).href, "chapter2.xhtml");
   EXPECT_EQ(reader.getCumulativeSize(2), 300u);
   EXPECT_EQ(reader.getTocEntry(0).anchor, "anchor");
-  EXPECT_EQ(cache_test::files["/book/book.bin"][0], 10);
+  EXPECT_EQ(cache_test::files["/book/book.bin"][0], 11);
 }
 TEST_F(BookMetadataCacheTest, TruncatedMetadataPayloadCannotPublishLoadedCache) {
   HalFile out;
   ASSERT_TRUE(out.open("/book/book.bin", true));
-  serialization::writePod(out, uint8_t{10});
+  serialization::writePod(out, uint8_t{11});
   serialization::writePod(out, uint32_t{29});
   serialization::writePod(out, uint16_t{0});
   serialization::writePod(out, uint16_t{0});
@@ -229,6 +229,21 @@ TEST_F(BookMetadataCacheTest, ChapterSizeAllocationFailureIsRecoverable) {
   EXPECT_EQ(cache_test::handles, 0);
   EXPECT_TRUE(reader.load());
 }
+TEST_F(BookMetadataCacheTest, WindowTableAllocationFailureIsRecoverable) {
+  makeBook();
+  BookMetadataCache reader("/book");
+  {
+    // Three chapters need one retained window total.
+    parser_test::ScopedAllocationFailure fail(parser_test::ScopedAllocationFailure::Kind::Array, sizeof(uint32_t));
+    EXPECT_FALSE(reader.load());
+    EXPECT_EQ(fail.failures(), 1u);
+  }
+  EXPECT_FALSE(reader.isLoaded());
+  EXPECT_EQ(reader.getCumulativeSize(2), 0u);
+  EXPECT_EQ(cache_test::handles, 0);
+  EXPECT_TRUE(reader.load());
+  EXPECT_EQ(reader.getCumulativeSize(2), 300u);
+}
 TEST_F(BookMetadataCacheTest, OptionalBufferAllocationFailureUsesCheckedUnbufferedReads) {
   makeBook();
   BookMetadataCache reader("/book");
@@ -238,7 +253,9 @@ TEST_F(BookMetadataCacheTest, OptionalBufferAllocationFailureUsesCheckedUnbuffer
   EXPECT_EQ(reader.getCumulativeSize(2), 300u);
   EXPECT_EQ(reader.getSpineEntry(2).href, "chapter2.xhtml");
 }
-TEST_F(BookMetadataCacheTest, ThousandChapterLoadBatchesReadsAndProgressQueriesDoNoIo) {
+// Upstream #3784 keeps cumulative sizes in book.bin: RAM holds one total per 32-chapter window,
+// and a query reads at most one window (its LUT offset, then two fields per chapter).
+TEST_F(BookMetadataCacheTest, ThousandChapterLoadBatchesReadsAndProgressQueriesReadEachWindowOnce) {
   makeBook(1000);
   BookMetadataCache reader("/book");
   cache_test::resetFaults();
@@ -251,6 +268,14 @@ TEST_F(BookMetadataCacheTest, ThousandChapterLoadBatchesReadsAndProgressQueriesD
   for (int i = 0; i < 1000; ++i) EXPECT_EQ(reader.getCumulativeSize(i), static_cast<uint32_t>((i + 1) * 100));
   EXPECT_EQ(reader.getCumulativeSize(-1), 0u);
   EXPECT_EQ(reader.getCumulativeSize(1000), 0u);
+  constexpr int WINDOWS = (1000 + 31) / 32;
+  EXPECT_LE(cache_test::reads, WINDOWS * (1 + 2 * 32));
+  // One refill for the window, then repeated queries inside it do no I/O.
+  for (int pass = 0; pass < 2; ++pass) {
+    cache_test::resetFaults();
+    for (int i = 960; i < 990; ++i) EXPECT_EQ(reader.getCumulativeSize(i), static_cast<uint32_t>((i + 1) * 100));
+    if (pass == 0) EXPECT_LE(cache_test::reads, 1 + 2 * 32);
+  }
   EXPECT_EQ(cache_test::reads, 0);
   EXPECT_EQ(cache_test::seeks, 0);
 }
@@ -968,22 +993,24 @@ TEST_F(MetadataBuildFault, PublicationFailedCleanupOrOpenCannotReplacePreviousCa
 }
 
 // Books with 400 or more spine items find a TOC entry's chapter through the hash index.
-TEST(BookMetadataCacheToc, EntriesPointAtTheirSpineItemWithAndWithoutTheIndex) {
+TEST_F(MetadataBuildFault, EntriesPointAtTheirSpineItemWithAndWithoutTheIndex) {
   for (const int spineCount : {30, 1000}) {
-    const ScopedTempDir tempDir;
-    BookMetadataCache cache(tempDir.path().string());
-    ASSERT_TRUE(cache.beginWrite() && cache.beginContentOpfPass());
-    for (int i = 0; i < spineCount; i++) cache.createSpineEntry(chapterHref(i));
-    ASSERT_TRUE(cache.endContentOpfPass() && cache.beginTocPass());
-    for (int i = spineCount - 1; i >= 0; i--) cache.createTocEntry("Chapter", chapterHref(i), "", 1);
-    cache.createTocEntry("Missing", "OEBPS/Text/missing.xhtml", "", 1);
-    ASSERT_TRUE(cache.endTocPass() && cache.endWrite());
-    ASSERT_TRUE(cache.buildBookBin("book.epub", {}));
-    ASSERT_TRUE(cache.load());
+    cache_test::files.clear();
+    BookMetadataCache writer("/book");
+    stageSpines(writer, spineCount);
+    ASSERT_TRUE(writer.beginTocPass());
+    for (int i = spineCount - 1; i >= 0; i--)
+      writer.createTocEntry("Chapter", "chapter" + std::to_string(i) + ".xhtml", "", 1);
+    writer.createTocEntry("Missing", "missing.xhtml", "", 1);
+    ASSERT_TRUE(writer.endTocPass());
+    ASSERT_TRUE(writer.endWrite());
+    ASSERT_TRUE(build(writer));
+    BookMetadataCache reader("/book");
+    ASSERT_TRUE(reader.load());
     for (int i = 0; i < spineCount; i++) {
-      EXPECT_EQ(cache.getTocEntry(i).spineIndex, spineCount - 1 - i) << spineCount << " chapters, entry " << i;
+      EXPECT_EQ(reader.getTocEntry(i).spineIndex, spineCount - 1 - i) << spineCount << " chapters, entry " << i;
     }
-    EXPECT_EQ(cache.getTocEntry(spineCount).spineIndex, -1) << spineCount << " chapters";
+    EXPECT_EQ(reader.getTocEntry(spineCount).spineIndex, -1) << spineCount << " chapters";
   }
 }
 

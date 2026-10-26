@@ -80,8 +80,8 @@
 namespace {
 // The X4 Pro and X4 Classic carry the X4's panel but sit outside isXteinkDevice()
 // (that helper also gates power management). Overlay refresh choices are per-panel:
-// this family runs the grayscale anti-aliasing pass, so chrome painted over a
-// fresh page needs the HALF ghost-cleanup and closing re-renders the page.
+// grayscale pages re-render after overlays; monochrome pages restore the snapshot.
+// A4 always re-renders and schedules its cleanup refresh.
 bool xteinkClassPanel() {
   return gpio.isXteinkDevice() || BoardConfig::isX4Pro() || BoardConfig::isX4Classic() || BoardConfig::isEegoA4();
 }
@@ -358,8 +358,7 @@ void EpubReaderActivity::openReaderMenu() {
   {
     RenderLock lock;
     if (section) section->discardPrefetchedPage();
-    idlePrewarmSpine = -1;
-    idlePrewarmPage = -1;
+    idlePrewarmOffset = 0;
   }
   if (usesToolbarMenu()) {
     // Reached from a child activity's result handler (footnotes, bookmarks,
@@ -454,10 +453,10 @@ bool EpubReaderActivity::resolvePendingSectionJump() {
 // A started build runs to the end of the chapter, one bounded step per idle loop frame, so the
 // parser and its page LUT are freed soon (and a radio stopped for the build comes back with no
 // parser alive). Not while the radio holds the heap, and not in a spine whose background build
-// failed.
+// failed unless a pending jump into it needs the build.
 bool EpubReaderActivity::backgroundBuildWanted() const {
   return !pendingBuildError && section && section->isBuilding() && !bleturner::holdsHeap() &&
-         currentSpineIndex != backgroundBuildFailedSpine;
+         (currentSpineIndex != backgroundBuildFailedSpine || hasPendingSectionJump());
 }
 
 // Starts the deferred extension of a partial section once the reader nears its watermark; the
@@ -603,8 +602,8 @@ void EpubReaderActivity::idlePrewarmTick() {
       return;
     }
     LOG_DBG("ERS", "Idle prewarm: page %d in %lums", targetPage, millis() - t0);
-    // Keep the decoded next page for the forward turn. With a multi-page lookahead the
-    // next load would discard it, so only single-page prewarming retains it.
+    // Keep the decoded page for the next turn in that direction. With a multi-page lookahead
+    // the next load would discard it, so only single-page prewarming retains it.
     if (maxLookahead == 1) {
       const bool retained =
           section->retainPrefetchedPage(targetPage, std::move(p), ESP.getFreeHeap(), ESP.getMaxAllocHeap());
@@ -631,6 +630,8 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
                                             const ClipSelectionActivity::Mode mode) {
   const auto restoreSelection = pendingLookupSelection;
   pendingLookupSelection = {};
+  // The render task can reset the section or move its file cursor: snapshot the pages under the lock.
+  RenderLock lock;
   if (!section || !epub || section->currentPage < 0 || section->currentPage >= section->pageCount) return;
 
   const int pageNumber = section->currentPage;
@@ -643,7 +644,6 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     auto page = section->loadPage(pageNumber + pageOffset);
     if (!page) break;
     if (pageOffset == 0 && initialX >= 0 && CLIPPINGS.hasClippings()) {
-      RenderLock lock;
       const int clippingIndex = clippingAtPoint(*page, initialX, initialY);
       if (clippingIndex >= 0) {
         const bool removed = CLIPPINGS.removeClippingAt(static_cast<size_t>(clippingIndex));
@@ -658,6 +658,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     }
     pages.push_back(std::move(page));
   }
+  lock.unlock();
   if (pages.empty()) {
     LOG_ERR("CLIP", "Failed to load page %d for clipping selection", pageNumber);
     requestUpdate();
@@ -1251,7 +1252,8 @@ void EpubReaderActivity::jumpToByteOffset(size_t targetSize) {
   int targetSpineIndex = spineCount - 1;
   size_t prevCumulative = 0;
 
-  const int found = epub->getSpineIndexForSize(targetSize);
+  // A target on a chapter boundary opens the next chapter's start, not the previous chapter's end.
+  const int found = epub->getSpineIndexForSize(targetSize + 1);
   if (found >= 0) {
     targetSpineIndex = found;
     prevCumulative = (found > 0) ? epub->getCumulativeSpineItemSize(found - 1) : 0;
@@ -2223,8 +2225,10 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
     lastRenderCompleteMs = millis();
     markPageRendered();
-    idlePrewarmSpine = -1;
-    idlePrewarmPage = -1;
+    displayedPosition = ReaderProgressState::Position{currentSpineIndex, section->currentPage,
+                                                      section->estimatedTotalPages(), currentPageVisibleOffset};
+    finishedScreenShown = false;
+    idlePrewarmOffset = 0;
   }
 
   const ReaderProgressState::Position progress{currentSpineIndex, section->currentPage, section->estimatedTotalPages(),
@@ -2290,6 +2294,7 @@ void EpubReaderActivity::onEndOfBookRendered() {
   if (epub && !lastSavedAtEnd && !saveProgress(currentSpineIndex, 0, 0)) {
     LOG_ERR("ERS", "Failed to save end-of-book progress");
   }
+  if (renderer.displayCommitted()) finishedScreenShown = true;
   if (pendingSyncSaveError) {
     pendingSyncSaveError = false;
     GUI.drawPopup(renderer, tr(STR_SAVE_PROGRESS_FAILED));
@@ -2431,8 +2436,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const bool manualRefreshPending = forcedRefreshPending;
   forcedRefreshPending = false;
   const bool cleanImageBasePending = manualRefreshPending || pagesUntilFullRefresh <= 1;
-  const bool needsTextGrayscale = SETTINGS.textAntiAliasing;
-  const bool needsAnyGrayscale = needsTextGrayscale || pageHasImages;
   const bool absoluteImageGrayscale =
       pageHasImages && !gpio.deviceIsX3() &&
       (display.getController() == HalDisplay::Controller::UC8279 || BoardConfig::isPicco()) &&
@@ -2462,7 +2465,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   renderStatusBar();
   const auto tBwRender = millis();
   const auto grayPlan = ReaderGrayscalePlan::forPage(SETTINGS.textAntiAliasing, pageHasImages, grayscale,
-                                                     bodyTextNeedsGrayscale, !BoardConfig::isEegoA4());
+                                                     bodyTextNeedsGrayscale, BoardConfig::isEegoA4());
   renderedPageNeedsGrayscale = grayPlan.enabled;
   auto renderGrayscalePass = [&]() {
     // A4 gray planes replace the full page, including its clipping highlights.
@@ -2569,7 +2572,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     // Text pages: the waveform time is used to render the neighbouring page into the PSRAM
     // planes, which keep their contents until the next render. Whether the panel driver
     // leaves that time free is found out by displayGrayBuffer().
-    const bool prerenderNext = PRERENDER_BUILT && msbPlaneBuf && !internalLsb && needsTextGrayscale && !pageHasImages &&
+    const bool prerenderNext = PRERENDER_BUILT && msbPlaneBuf && !internalLsb && grayPlan.text && !pageHasImages &&
                                section && !page->hasImages() && planeBytes == renderer.getBufferSize();
     // The planes still hold this page from the previous turn's prerender.
     const bool planesHoldPage = prerenderHit && prerenderNext;
@@ -3179,8 +3182,7 @@ void EpubReaderActivity::openOverlay(Overlay target) {
     RenderLock lock;
     settleOverlayRefresh();
     if (section) section->discardPrefetchedPage();
-    idlePrewarmSpine = -1;
-    idlePrewarmPage = -1;
+    idlePrewarmOffset = 0;
     if (previous == Overlay::None && overlayPaintsAfterRender.load() != paintsBefore) {
       // A page render was in flight: renderBook() finished it while this waited
       // for the lock, saw the overlay open, snapshotted the clean page and
@@ -3851,12 +3853,39 @@ void EpubReaderActivity::prepareForSleep() {
   if (!epub || !KOREADER_STORE.getSyncOnSleep() || !KOREADER_STORE.hasCredentials()) return;
   // Sync On Sleep runs after this activity is gone, so hand over the position now.
   // ActivityManager already holds the render lock here; taking it again would deadlock.
-  CrossPointPosition position = getCurrentPosition();
-  if (isAtEndOfBook() && epub->getSpineItemsCount() > 0) {
+  if ((isAtEndOfBook() || finishedScreenShown) && epub->getSpineItemsCount() > 0) {
     // The finished screen sits one past the last chapter, which has no size or XPath.
     // Hand over the end of the last chapter instead.
-    position = {epub->getSpineItemsCount() - 1, 1, 2};
+    CrossPointPosition position = {epub->getSpineItemsCount() - 1, 1, 2};
     position.hasResolvedSpineIndex = true;
+    syncEngine::noteSleepBook(epub->getPath(), position);
+    return;
+  }
+  if (!displayedPosition) {
+    LOG_INF("ERS", "Sync on sleep skipped: no page has been displayed");
+    return;
+  }
+  CrossPointPosition position = {displayedPosition->spineIndex, displayedPosition->pageNumber,
+                                 displayedPosition->pageCount};
+  position.hasResolvedSpineIndex = true;
+  position.hasMappedPage = true;
+  if (displayedPosition->visibleTextOffset) {
+    position.visibleTextOffset = *displayedPosition->visibleTextOffset;
+    position.hasVisibleTextOffset = true;
+  }
+  if (section && currentSpineIndex == displayedPosition->spineIndex) {
+    // A finished chapter has an exact count. While it builds, the larger estimate gives the lower
+    // percentage, so a drifting estimate never moves the upload ahead of the page on the glass.
+    const int page = displayedPosition->pageNumber;
+    const int liveCount = section->estimatedTotalPages();
+    const bool exact = !section->isBuilding() && !section->isPartial();
+    if (page < liveCount && (exact || liveCount > position.totalPages)) position.totalPages = liveCount;
+    if (page >= 0 && page < section->pageCount) {
+      if (const auto paragraph = section->getParagraphIndexForPage(static_cast<uint16_t>(page > 0 ? page - 1 : page))) {
+        position.paragraphIndex = *paragraph;
+        position.hasParagraphIndex = true;
+      }
+    }
   }
   syncEngine::noteSleepBook(epub->getPath(), position);
 }

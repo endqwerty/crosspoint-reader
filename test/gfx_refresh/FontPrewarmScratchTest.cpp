@@ -142,14 +142,11 @@ TEST_F(FontPrewarmScratch, OnePrewarmAllocatesOneScratchForAllGroups) {
 
   // Page buffer, lookup table and one scratch buffer, whatever the group count.
   EXPECT_EQ(tracker.mallocs, 3u) << groups.size() << " groups";
-  const auto& stats = fdc.getStats();
-  EXPECT_EQ(stats.uniqueGroupsAccessed, groups.size());
-  EXPECT_EQ(stats.pageBufferBytes, pageBytes);
-  EXPECT_EQ(stats.peakTempBytes, largestGroup(font, groups));
-  // Scratch is released before return; only the page slot remains.
-  EXPECT_EQ(tracker.liveBytes - before, stats.pageBufferBytes + stats.pageGlyphsBytes);
+  // Scratch is released before return; only the page slot (bitmaps and lookup table) remains.
+  const size_t pageSlotBytes = tracker.liveBytes - before;
+  EXPECT_GT(pageSlotBytes, pageBytes);
   // Peak is unchanged from one-group-at-a-time: page slot plus the largest group.
-  EXPECT_EQ(tracker.peakBytes - before, stats.pageBufferBytes + stats.pageGlyphsBytes + stats.peakTempBytes);
+  EXPECT_EQ(tracker.peakBytes - before, pageSlotBytes + largestGroup(font, groups));
 }
 
 TEST_F(FontPrewarmScratch, ScratchLifetimeEndsWithEachPrewarm) {
@@ -161,8 +158,6 @@ TEST_F(FontPrewarmScratch, ScratchLifetimeEndsWithEachPrewarm) {
   tracker.reset();
   ASSERT_EQ(fdc.prewarmCache(&font, "Zażółć"), 0);
   EXPECT_EQ(tracker.mallocs, 3u);
-  const auto& stats = fdc.getStats();
-  EXPECT_EQ(tracker.liveBytes - before, stats.pageBufferBytes + stats.pageGlyphsBytes);
   EXPECT_GT(tracker.liveBytes, afterFirst);
   fdc.clearCache();
   EXPECT_EQ(tracker.liveBytes, before);
@@ -172,16 +167,18 @@ TEST_F(FontPrewarmScratch, PrewarmedBitmapsMatchHotGroupBytes) {
   FontDecompressor fdc;
   fdc.init();
   ASSERT_EQ(fdc.prewarmCache(&font, TEXT), 0);
-  fdc.resetStats();
+  std::map<uint32_t, std::vector<uint8_t>> expected;
+  for (uint32_t g : glyphs) expected[g] = referenceBitmap(font, g);
+  // Every glyph is served from the page slot: the hot-group path would allocate.
+  tracker.reset();
   for (uint32_t g : glyphs) {
     const EpdGlyph& glyph = font.glyph[g];
     const uint8_t* bits = fdc.getBitmap(&font, &glyph, g);
     ASSERT_NE(bits, nullptr) << g;
-    const auto expected = referenceBitmap(font, g);
-    ASSERT_EQ(expected.size(), glyph.dataLength);
-    EXPECT_TRUE(std::equal(expected.begin(), expected.end(), bits)) << "glyph " << g;
+    ASSERT_EQ(expected[g].size(), glyph.dataLength);
+    EXPECT_TRUE(std::equal(expected[g].begin(), expected[g].end(), bits)) << "glyph " << g;
   }
-  EXPECT_EQ(fdc.getStats().cacheMisses, 0u);
+  EXPECT_EQ(tracker.mallocs, 0u);
 }
 
 // When the largest group cannot be allocated, smaller groups are still extracted,
@@ -199,8 +196,6 @@ TEST_F(FontPrewarmScratch, LargestGroupAllocationFailureKeepsSmallerGroups) {
   tracker.reset();
   tracker.failSizes.insert(largest);
   EXPECT_EQ(fdc.prewarmCache(&font, TEXT), static_cast<int>(failedGroups));
-  const auto& stats = fdc.getStats();
-  EXPECT_EQ(tracker.liveBytes - before, stats.pageBufferBytes + stats.pageGlyphsBytes);
 
   size_t extracted = 0;
   for (uint32_t g : glyphs) {
@@ -251,19 +246,21 @@ TEST_F(FontPrewarmScratch, DecompressionFailureKeepsOtherGroupsAndFreesScratch) 
   tracker.reset();
   EXPECT_EQ(fdc.prewarmCache(&data, TEXT), 1);
   EXPECT_EQ(tracker.mallocs, 3u);
-  const auto& stats = fdc.getStats();
-  EXPECT_EQ(tracker.liveBytes - before, stats.pageBufferBytes + stats.pageGlyphsBytes);
+  const size_t pageSlotBytes = tracker.liveBytes - before;
+  EXPECT_GT(tracker.peakBytes - before, pageSlotBytes);
 
-  fdc.resetStats();
+  std::map<uint32_t, std::vector<uint8_t>> expected;
   for (uint32_t g : glyphs) {
-    if (groupOf(font, g) == broken) continue;
+    if (groupOf(font, g) != broken) expected[g] = referenceBitmap(font, g);
+  }
+  tracker.reset();
+  for (const auto& [g, bytes] : expected) {
     const EpdGlyph& glyph = font.glyph[g];
     const uint8_t* bits = fdc.getBitmap(&data, &glyph, g);
     ASSERT_NE(bits, nullptr) << g;
-    const auto expected = referenceBitmap(font, g);
-    ASSERT_EQ(expected.size(), glyph.dataLength);
-    EXPECT_TRUE(std::equal(expected.begin(), expected.end(), bits)) << "glyph " << g;
+    ASSERT_EQ(bytes.size(), glyph.dataLength);
+    EXPECT_TRUE(std::equal(bytes.begin(), bytes.end(), bits)) << "glyph " << g;
   }
-  EXPECT_EQ(fdc.getStats().cacheMisses, 0u);
+  EXPECT_EQ(tracker.mallocs, 0u);
 }
 }  // namespace

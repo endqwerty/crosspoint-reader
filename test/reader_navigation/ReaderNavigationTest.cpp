@@ -162,9 +162,11 @@ TEST_F(ReaderNavigationTest, EpubImmediateForwardAndBackRedrawOnceEach) {
   EXPECT_EQ(reader.section->currentPage, 1);
   EXPECT_EQ(reader.updates, 1);
   EXPECT_EQ(reader.lastPageTurnTime, nowMs);
+  EXPECT_EQ(reader.pendingTurnDirection, 1);
   reader.dispatchManual(true, false);
   EXPECT_EQ(reader.section->currentPage, 0);
   EXPECT_EQ(reader.updates, 2);
+  EXPECT_EQ(reader.pendingTurnDirection, -1);
 }
 
 TEST_F(ReaderNavigationTest, EpubQueuedBoundaryIsConsumedWithoutRedraw) {
@@ -246,6 +248,8 @@ TEST_F(ReaderNavigationTest, EpubForwardAndBackwardChapterCrossingsStillRedraw) 
   EXPECT_TRUE(backward.pendingLastPageJump);
   EXPECT_FALSE(backward.pendingPageJump);
   EXPECT_EQ(backward.updates, 1);
+  EXPECT_EQ(forward.pendingTurnDirection, 1);
+  EXPECT_EQ(backward.pendingTurnDirection, -1);
 }
 
 TEST_F(ReaderNavigationTest, EpubBackwardChapterJumpSupersedesPendingPercent) {
