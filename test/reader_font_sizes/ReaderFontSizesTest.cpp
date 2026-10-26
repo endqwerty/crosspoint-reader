@@ -4,7 +4,7 @@
 namespace {
 SdCardFontFamilyInfo family;
 }
-const SdCardFontFamilyInfo* SdCardFontRegistry::findFamily(const std::string& name) const {
+const SdCardFontFamilyInfo* SdCardFontRegistry::findFamily(std::string_view name) const {
   return name == family.name ? &family : nullptr;
 }
 std::vector<uint8_t> SdCardFontFamilyInfo::availableSizes() const {
@@ -26,7 +26,8 @@ TEST(ReaderFontSizes, BitmapSizesRemainExactlyThoseInstalled) {
   SdCardFontRegistry registry;
   family = {};
   family.name = "Bitmap";
-  family.files = {{"small.cpfont", 9, 0}, {"large.cpfont", 21, 0}};
+  family.files.push_back({nullptr, 9, 0});
+  family.files.push_back({nullptr, 21, 0});
   EXPECT_EQ(readerFontPointSizes(&registry, "Bitmap"), (std::vector<uint8_t>{9, 21}));
 }
 TEST(ReaderFontSizes, UnavailableOrEmptyFamiliesFallBackToBuiltins) {
@@ -41,8 +42,13 @@ TEST(ReaderFontSizes, UnavailableOrEmptyFamiliesFallBackToBuiltins) {
   EXPECT_EQ(readerFontPointSizes(&registry, "Empty"), expected);
 }
 TEST(ReaderFontSizes, VectorSnappingClampsBoundsAndKeepsAllSelectableSizes) {
+  SdCardFontRegistry registry;
+  family = {};
+  family.name = "Vector";
+  family.vector = true;
+  const auto sizes = readerFontPointSizes(&registry, "Vector");
   for (unsigned pt = 0; pt <= 255; ++pt) {
-    const auto actual = snapToNearestPointSize(VECTOR_READER_POINT_SIZES, std::size(VECTOR_READER_POINT_SIZES), pt);
+    const auto actual = snapToNearestPointSize(sizes.data(), sizes.size(), pt);
     EXPECT_EQ(actual, pt < 8 ? 8 : pt > 22 ? 22 : pt);
   }
 }
