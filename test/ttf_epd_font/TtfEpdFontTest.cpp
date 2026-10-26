@@ -32,7 +32,9 @@ class TtfEpdFontTest : public ::testing::Test {
 
   GlyphSnapshot capture(uint32_t cp, EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
     const auto family = font.family();
-    const auto* glyph = family.getGlyph(cp, style);
+    // The vector bitmap cache is keyed by the returned glyph address.
+    EpdGlyph scratch;
+    const EpdGlyph* glyph = family.getGlyph(cp, scratch, style, nullptr);
     EXPECT_NE(nullptr, glyph);
     if (!glyph) return {};
     const auto* data = family.getData(style);
@@ -110,7 +112,7 @@ TEST_F(TtfEpdFontTest, OneBitModeAndSpaceRespectBitmapContract) {
 TEST_F(TtfEpdFontTest, FailedHeapPreflightCanRecoverWithoutReload) {
   font.releaseResidentCaches();
   ttfTestAvailableHeap = 0;
-  EXPECT_EQ(nullptr, font.family().getGlyph('A'));
+  EXPECT_FALSE(font.family().getGlyph('A').has_value());
   ttfTestAvailableHeap = 8 * 1024 * 1024;
   const auto recovered = capture('A');
   EXPECT_GT(recovered.metrics.advanceX, 0);
@@ -132,7 +134,8 @@ TEST_F(TtfEpdFontTest, StreamedSourceSurvivesCacheRelease) {
   const auto expected = capture('A');
   for (int pass = 0; pass < 2; ++pass) {
     const auto family = streamed.family();
-    const auto* glyph = family.getGlyph('A');
+    EpdGlyph scratch;
+    const EpdGlyph* glyph = family.getGlyph('A', scratch, EpdFontFamily::REGULAR, nullptr);
     ASSERT_NE(nullptr, glyph);
     EXPECT_EQ(expected.metrics.advanceX, glyph->advanceX);
     const auto* data = family.getData();

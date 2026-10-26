@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "Epub/VisibleTextUtils.h"
 #include "Epub/htmlEntities.h"
 
 namespace epub_search {
@@ -87,7 +86,7 @@ bool block(const char* name) {
   static constexpr const char* TAGS[] = {"p",  "div", "br", "hr", "li", "ul", "ol", "blockquote", "h1",      "h2",
                                          "h3", "h4",  "h5", "h6", "tr", "td", "th", "section",    "article", "pre"};
   for (const auto* tag : TAGS)
-    if (VisibleTextUtils::equalsTag(name, tag)) return true;
+    if (strcasecmp(name, tag) == 0) return true;
   return false;
 }
 
@@ -377,31 +376,28 @@ void XMLCALL ChapterSearch::startElement(void* context, const XML_Char* name, co
     self.stop(Status::LimitReached);
     return;
   }
-  if (VisibleTextUtils::equalsTag(name, "body")) {
-    self.insideBody = true;
-    self.sawBody = true;
-  }
-  if (self.insideBody && (self.nonVisibleDepth || VisibleTextUtils::isNonVisibleElement(name))) self.nonVisibleDepth++;
+  self.scope.enterElement(name);
+  if (self.scope.inBody()) self.sawBody = true;
   // The reader lays out the HTML hidden attribute as display:none but still counts the text's offsets.
   bool hidden = self.hiddenDepth != 0;
   for (const XML_Char** att = atts; att && *att && !hidden; att += 2) hidden = std::strcmp(*att, "hidden") == 0;
-  if (self.insideBody && hidden) self.hiddenDepth++;
-  if (self.insideBody && !self.nonVisibleDepth && !self.hiddenDepth && block(name)) self.visible(' ', true);
+  if (self.scope.inBody() && hidden) self.hiddenDepth++;
+  if (self.scope.counts() && !self.hiddenDepth && block(name)) self.visible(' ', true);
 }
 
 void XMLCALL ChapterSearch::endElement(void* context, const XML_Char* name) {
   auto& self = *static_cast<ChapterSearch*>(context);
-  if (self.nonVisibleDepth) self.nonVisibleDepth--;
   const bool wasHidden = self.hiddenDepth != 0;
   if (wasHidden) self.hiddenDepth--;
-  if (self.insideBody && !self.nonVisibleDepth && !wasHidden && block(name)) self.visible(' ', true);
-  if (VisibleTextUtils::equalsTag(name, "body")) self.insideBody = false;
+  // Block elements are never hidden by name, so the scope's state before leaving one matches after.
+  if (self.scope.counts() && !wasHidden && block(name)) self.visible(' ', true);
+  self.scope.leaveElement(name);
   if (self.depth) self.depth--;
 }
 
 void XMLCALL ChapterSearch::characterData(void* context, const XML_Char* data, const int length) {
   auto& self = *static_cast<ChapterSearch*>(context);
-  if (!self.insideBody || self.nonVisibleDepth || self.state != Status::Running) return;
+  if (!self.scope.counts() || self.state != Status::Running) return;
   size_t cursor = 0;
   const std::string_view text(data, static_cast<size_t>(length));
   while (cursor < text.size() && self.state == Status::Running) {
