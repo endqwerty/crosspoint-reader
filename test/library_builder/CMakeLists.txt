@@ -3,6 +3,7 @@ add_executable(LibraryBuilderTest
   NextBookFinderTest.cpp
   ${REPO_ROOT}/src/util/NextBookFinder.cpp
   ${REPO_ROOT}/lib/FsHelpers/FsHelpers.cpp
+  LibraryProbeTest.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryBuilder.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryIndexFile.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryFormat.cpp
