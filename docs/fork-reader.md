@@ -348,8 +348,15 @@ saved progress. A successfully read zero remains a valid chapter-start position.
   per tick, paused while free heap < 32 KiB or largest block < 16 KiB
   (`BACKGROUND_BUILD_MIN_*`). Foreground chunks use `BUILD_PAGES_PER_CHUNK` = 8.
   The page count is a requested pagination budget, not a wall-clock or output
-  limit; the parser yields at its input/paragraph boundaries. The combined build
-  tick retains pending navigation and error recovery. No task is created.
+  limit; the parser yields at its input/paragraph boundaries. Since the
+  2026-10-23 sync the policy is upstream's (#4040): a started build runs to the
+  end of the chapter in idle loop frames, after input is handled. It skips build
+  steps while a button is down and ends a running step at the next parser
+  checkpoint. It does not run while the Bluetooth radio
+  holds the heap. A failed speculative build stops idle building in that chapter
+  until a pending jump into it needs the build. The fork's partial-section
+  start (`advanceSectionBuild()`) and pending-jump resolution run in the same
+  frames. No task is created.
 - `ButtonNavigator` takes synchronously consumed initializer-list views and
   returns directions from `static constexpr` lists instead of temporary vectors,
   so idle polling makes no allocations. Caller brace lists are never retained.
@@ -584,7 +591,7 @@ corresponding adaptations.
   (`0f1b86eeba28542fc2f5d5e6025806166203d307`), nonblocking render-lock
   scheduling and the `Mode`/`ownsLock` interface: Sung-jin Brian Hong
   <serialx@serialx.net> (verified from GitHub commit records). Both were open
-  and awaiting review when adapted; no upstream acceptance is implied.
+  when adapted; both have since merged upstream (#3652 as `10cb2c3b2`).
 - [Reader #3113](https://github.com/crosspoint-reader/crosspoint-reader/pull/3113),
   focused TryAcquire/locked render-lock API first used for idle prefetch (since
   replaced by the #3652 interface): Erica Jensen <erica@mailershaven.com>.
