@@ -259,7 +259,8 @@ subsequent imports carry their validation in the task issue and pull request.
   local scheduling patch is retired), unreadable-book wake recovery (#3724: clear
   the remembered book before parsing, restore it only after rendering), Quick
   Resume display polarity and FAST moon refresh, removal of the startup loading
-  icon (#3671).
+  icon (#3671), batched visible-offset lookup reads (#3899; the local 16-entry
+  chunk loop is retired).
 - Display: UC8279 RC02 text-AA waveform restoration, absolute image-bank selection
   and lifecycle resets; UC8179 distinct light/dark gray waveforms (custom overlay
   exception retired); UC8279 X4 whole-screen FAST fallback (custom regional
@@ -316,6 +317,22 @@ subsequent imports carry their validation in the task issue and pull request.
   section ownership or history, so bad TOC data cannot mark a book finished
   (addresses the failure class in upstream issue 3457).
 
+### Imported before upstream merged them
+
+These open upstream PRs are carried as separate commits. At each sync, drop the
+commit once upstream merges the PR, or replace it if the PR's head changes.
+
+- [#4263](https://github.com/crosspoint-reader/crosspoint-reader/pull/4263),
+  head `74e0416aa`: WebDAV refuses the credential stores, including their 8.3
+  aliases and names that SdFat trims.
+
+Dropped at the 2026-11-08 sync: `#4329` and `#4373` merged upstream, and
+upstream `#4379` replaced the per-word prewarming that the `#4255` adaptation
+changed with one prewarm scope per page redraw.
+
+The line-break gap window from #3814 is not in this list: that PR was closed
+unmerged, so the fork keeps it as its own code (see `docs/fork-layout.md`).
+
 ### Deferred or not adopted
 
 - Metadata-sort proposals (#3651 publisher `file-as` ordering, #3707
@@ -348,6 +365,8 @@ notes:
 - #3724, unreadable-book wake recovery: Ninos Yomo
   <32492083+SurayaAtouraya@users.noreply.github.com>
 - #3749, preserve leading words in Library sorting/search: Uri Tauber
+- #4263, WebDAV credential-store protection: jstader
+  <47798010+jstader@users.noreply.github.com>
 
 Other upstream PRs named above, with authors from the upstream commits in the
 base history:
