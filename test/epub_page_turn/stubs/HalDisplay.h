@@ -10,6 +10,7 @@
 
 class HalDisplay {
  public:
+  bool displayRetainedGrayscaleOverlay(uint16_t, uint16_t, uint16_t, uint16_t, bool) { return false; }
   enum RefreshMode { FULL_REFRESH, HALF_REFRESH, FAST_REFRESH };
   enum class GrayscaleMode { Overlay, Absolute };
   enum class GrayscaleBase { Separate, Combined };
@@ -46,6 +47,9 @@ class HalDisplay {
     lastTurnOff = turnOff;
     ++refreshCount;
     committed = true;
+  }
+  void displayWindow(uint16_t, uint16_t, uint16_t, uint16_t, bool turnOff) {
+    displayBuffer(RefreshMode::FAST_REFRESH, turnOff);
   }
   void displayBufferAsync(RefreshMode mode) {
     displayBuffer(mode, false);
