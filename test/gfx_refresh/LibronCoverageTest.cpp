@@ -16,7 +16,7 @@ const EpdFont regular(&libron_14_regular);
 const EpdFont bold(&libron_14_bold);
 const EpdFont italic(&libron_14_italic);
 const EpdFont boldItalic(&libron_14_bolditalic);
-const EpdFontFamily family(&regular, &bold, &italic, &boldItalic);
+const EpdFontFamily family(14, &regular, &bold, &italic, &boldItalic);
 constexpr auto STYLES =
     std::array{EpdFontFamily::REGULAR, EpdFontFamily::BOLD, EpdFontFamily::ITALIC, EpdFontFamily::BOLD_ITALIC};
 }  // namespace
@@ -32,11 +32,16 @@ TEST(LibronCoverage, RetainsLatinAndFillsCyrillicPunctuationAndReplacementInEver
 
 TEST(LibronCoverage, UnknownCharactersUseAVisibleReplacement) {
   for (const EpdFont* font : {&regular, &bold, &italic, &boldItalic}) {
-    const auto* replacement = font->getGlyph(0xfffd);
+    EpdGlyph scratch;
+    uint32_t replacementIndex = 0;
+    const auto* replacement = font->getGlyph(0xfffd, scratch, &replacementIndex);
     ASSERT_NE(replacement, nullptr);
     EXPECT_GT(replacement->width, 0);
     EXPECT_GT(replacement->height, 0);
-    EXPECT_EQ(font->getGlyph(0x10ffff), replacement);
+    EpdGlyph unknownScratch;
+    uint32_t unknownIndex = 0;
+    ASSERT_NE(font->getGlyph(0x10ffff, unknownScratch, &unknownIndex), nullptr);
+    EXPECT_EQ(unknownIndex, replacementIndex);
   }
 }
 
