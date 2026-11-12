@@ -70,6 +70,16 @@ done
 python verify_compression.py ../builtinFonts/
 ```
 
+The checked-in headers come from the converter recorded in `provenance.json`.
+Since upstream `#4681`, `fontconvert.py` adds an empty U+0009 tab glyph when no
+source maps it, and neither Libron nor Noto Sans does. Running these commands or
+`verify-generation.py --write` today therefore changes all 16 headers and the
+`LIBRON_*_FONT_ID` values in `src/fontIds.h`, so every Libron section cache is
+rebuilt once. Reader text is unaffected: the EPUB parser turns tabs into spaces.
+For the same reason a plain `verify-generation.py` run now reports "checked-in
+header differs", and the recorded `converter_sha256` matches neither the current
+converter nor the one before `#4681`. These mismatches are expected, not damage.
+
 `convert-builtin-fonts.sh` also includes this Libron conversion in the full
 built-in font regeneration. No font outlines, hinting, line metrics, Unicode
 intervals or converter code were edited. Native TTF hints, 150 dpi, proportional
