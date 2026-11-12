@@ -10,10 +10,14 @@ new `book.bin`. Later opens only validate and read that cache. A book without a
 usable TOC still opens and reads. Library metadata scans parse only OPF display
 metadata and never build the indexing structures described below.
 
-The `book.bin` byte layout (version 10) is documented in `docs/file-formats.md`.
-Cache identity is path-based: replacing EPUB content at the same path still relies
-on the existing invalidation rules, and a copy under a new filename gets a separate
-cache.
+The `book.bin` byte layout (version 11) is documented in `docs/file-formats.md`.
+Cache identity is upstream's: the directory name joins a hash of the book's path
+with the EPUB's size and FAT timestamp (`Epub::makeCachePath`). A copy under a new
+filename, or a book replaced at the same path (a Calibre re-export, or a newer
+edition copied over the old file), gets a new cache and is indexed again. The
+reading position in the old cache's `progress.bin` does not carry over, and the
+old directory stays until **Delete Book Cache** or a cache cleanup removes it.
+Bookmarks and Library reading state live outside the cache and are not touched.
 
 ## Load orchestration (`Epub::load`)
 

@@ -47,9 +47,12 @@ struct Activity {
 };
 struct RenderLock {};
 inline unsigned long millis() { return 4321; }
-namespace trustedtime {
-inline int64_t trustedNow() { return 1700000000; }
-}  // namespace trustedtime
+namespace readingSessionLog {
+inline int64_t clockNow(bool* fromChip) {
+  if (fromChip) *fromChip = true;
+  return 1700000000;
+}
+}  // namespace readingSessionLog
 namespace pluginevents {
 enum class Event { ReaderOpen };
 struct Var {
@@ -66,10 +69,10 @@ struct ReaderSession {
   uint32_t lastMs = 0;
   int64_t lastEpoch = 0;
   int lastProgressBp = -1;
-  void onRenderComplete(uint32_t monotonicMs, int64_t trustedEpoch, int progressBp) {
+  void onRenderComplete(uint32_t monotonicMs, int64_t sessionEpoch, bool, int progressBp) {
     ++renders;
     lastMs = monotonicMs;
-    lastEpoch = trustedEpoch;
+    lastEpoch = sessionEpoch;
     lastProgressBp = progressBp;
   }
 };
