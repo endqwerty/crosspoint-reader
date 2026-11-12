@@ -25,8 +25,10 @@ def main():
     args = parser.parse_args()
     sources = ["src/FreeInkDisplay.cpp", "src/driver/PanelDriver.h",
                "include/FreeInkDisplay.h", "include/GrayscaleCapabilities.h",
+               "src/driver/X4ProTextAa.h", "src/lut/X4ProTextAaLuts.h", "src/lut/X4ProImageLuts.h",
                "src/lut/Ssd1677Luts.h", "src/lut/Uc8279X3Luts.h", "src/lut/UltraChipDirectGrayLuts.h"]
     sources += [f"src/driver/{driver}Driver.{ext}" for driver in DRIVERS for ext in ("cpp", "h")]
+    sources += ["src/driver/UcVcom.h"]
     report = {
         "schema": 1,
         "description": "Actual production driver command/payload counts; no optical or device timing simulation.",
@@ -49,6 +51,11 @@ def main():
         stubs = LIB / "test/host/pro_stubs"
         for name in ("Arduino.h", "BoardConfig.h", "SPI.h", "esp_heap_caps.h", "sdkconfig.h"):
             shutil.copy2(stubs / name, root / name)
+        # No stored VCOM history: drivers use their fallback, as in the SDK's run_pro.py.
+        (root / "src/driver/UcVcomFake.cpp").write_text(
+            '#include "UcVcom.h"\nnamespace freeink {\n'
+            'uint8_t ucVcomFromHistory(uint8_t fallback) { return fallback; }\n'
+            'bool ucRecordVcomReading(EpdBus&, ucvcom::Window) { return true; }\n}\n')
         (root / "src/bus").mkdir(parents=True)
         shutil.copy2(stubs / "EpdBus.h", root / "src/bus/EpdBus.h")
         for single in (True, False):
@@ -65,6 +72,7 @@ def main():
                 command += ["-DEINK_DISPLAY_SINGLE_BUFFER_MODE=1"]
             command += [str(HERE / "RefreshSequences.cpp"), str(root / "src/FreeInkDisplay.cpp")]
             command += [str(root / f"src/driver/{driver}Driver.cpp") for driver in DRIVERS]
+            command += [str(root / "src/driver/UcVcomFake.cpp")]
             subprocess.run(command + ["-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], stdout=subprocess.PIPE, text=True, check=True)
             report["workloads"].extend(json.loads(line) for line in result.stdout.splitlines())
