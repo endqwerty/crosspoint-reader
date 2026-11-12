@@ -10,7 +10,7 @@ new `book.bin`. Later opens only validate and read that cache. A book without a
 usable TOC still opens and reads. Library metadata scans parse only OPF display
 metadata and never build the indexing structures described below.
 
-The `book.bin` byte layout (version 10) is documented in `docs/file-formats.md`.
+The `book.bin` byte layout (version 11) is documented in `docs/file-formats.md`.
 Cache identity is path-based, and a copy under a new filename gets a separate
 cache. A book replaced at the same path (a Calibre re-export, or a newer edition
 copied over the old file) is detected by `CacheSource`: `source.bin` in the cache
