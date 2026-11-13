@@ -13,7 +13,7 @@ project, fetch only; no remote is named `upstream`.
 - Authorization follows [human ownership](../../AGENTS.md#human-ownership).
   The standing authorization (docs/FORK.md) covers pushing the task branch to
   `origin` and opening and merging this thread's PR on the fork; closing a PR
-  unmerged is not covered. Never push to the official project without explicit
+  unmerged is covered only when its whole change is already in `develop`. Never push to the official project without explicit
   approval from the human, who also opens any PR against it. Before a push,
   recheck remotes and verify the URL rather than assuming a name establishes
   its role.

@@ -16,15 +16,18 @@ fork, replacing upstream's ban on autonomous agents and its ask-first Git rules.
 Without asking, agents may commit finished work on the task branch, push it to
 `origin`, open and write a PR against the fork's `develop`, resolve review findings,
 rebase-merge this thread's own PR, and publish validated upstream syncs of the fork's
-`develop` (reader and SDK, daily maintenance included). Not covered: the official
-project (push or PR), release tags, closing a PR unmerged, another thread's
+`develop` (reader and SDK, daily maintenance included). They may also close a fork PR
+unmerged once its whole change is confirmed in `origin/develop` (2026-12-25): comment
+with the commit that has it, and keep the branch. Not covered: the official
+project (push or PR), release tags, closing any other PR unmerged, another thread's
 worktree. Ask only when an essential fact or decision cannot be resolved from the
 code, upstream and these rules.
 
 ## Every task
 
-- **Start:** read the issue queue; run `git worktree list`, `git status`,
-  `git remote -v`, `scripts/fork-workflow.sh status`; sync first if upstream is ahead.
+- **Start:** after `AGENTS.md`'s session-start commands, read the
+  [issue queue](https://github.com/endqwerty/crosspoint-reader/issues/15); run
+  `git worktree list`, `scripts/fork-workflow.sh status`; sync first if upstream is ahead.
 - **Branch:** never commit task work on `develop` or push it to `origin/develop`.
   Work on the branch T3 assigned and never delete it. One thread is one worktree,
   branch and PR; subagents work in that worktree.
@@ -36,17 +39,20 @@ code, upstream and these rules.
   `check` for any source, test or build change (docs-only: reviewed diff and
   `git diff --check`); `pr`; `release` last, after the work is delivered or preserved.
 - **Checks:** GitHub Actions is off; local checks decide build readiness. The only
-  device is the Xteink X4 Pro (`x4pro-gh_release`); check other boards only for a
-  concrete upstream-compatibility risk. The user takes no manual device
+  device is the Xteink X4 Pro (`x4pro-gh_release`), an ESP32-S3 with 8 MB of
+  PSRAM, not the ESP32-C3 that `AGENTS.md` names as the resource baseline: a
+  fix that only matters without PSRAM does not change this device. Check other
+  boards only for a concrete upstream-compatibility risk. The user takes no manual device
   measurements: do not ask for or wait on them; report device checks as unverified,
-  never validated.
+  never validated. An official-project PR is the exception
+  ([upstream-prs](fork/upstream-prs.md#device-testing-and-fork-rules)).
 - **Public repository:** everything committed, and every issue, PR and comment, is
   public. Do not write credentials, private IPs or host names, home-server details
   or private paths beyond the existing checkout and `/Volumes/workspace` build-share references;
   point to the homelab repository instead. Security notes live in
   [SECURITY.md](../SECURITY.md).
 - **Upstream references:** in fork issues, PRs, comments and commit messages,
-  write an official or Free-Ink SDK PR or issue as code (`` `#4263` ``), never as
+  write an official or FreeInk SDK PR or issue as code (`` `#4263` ``), never as
   a link or `owner/repo#4263`. GitHub notifies the upstream thread on every
   mention, and an upstream reviewer asked us to stop (2026-11-06, in
   [#13](https://github.com/endqwerty/crosspoint-reader/issues/13)).
@@ -58,7 +64,8 @@ code, upstream and these rules.
 
 | Task touches | Read |
 | --- | --- |
-| Commit, push, PR, merge, SDK change, end-of-task report | [delivery](fork/delivery.md) |
+| Commit, push, PR, merge, SDK change, end-of-task report, offering a fix upstream | [delivery](fork/delivery.md) |
+| Preparing a change for an official-project PR | [upstream-prs](fork/upstream-prs.md) |
 | Checks, builds, toolchain, firmware export, `prepare`/`release` | [builds](fork/builds.md) |
 | Rebase, upstream conflict, `sync-publish`, history rewrite or backup | [upstream-sync](fork/upstream-sync.md) |
 | Daily review | [daily-review](fork/daily-review.md) |
