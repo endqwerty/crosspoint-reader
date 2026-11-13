@@ -48,19 +48,33 @@ start of a task, and again before opening or updating a pull request if upstream
 moved meanwhile. `scripts/fork-workflow.sh status` shows whether upstream is
 ahead.
 
-1. In the task worktree, `git fetch official` and `git rebase official/develop`.
-   The thread stays on its task branch. Before task commits it has the same
-   baseline as `origin/develop`, so this rebases the downstream series; with
-   task commits, they ride on top of it. Identify the sync candidate separately.
+1. If the task already has commits, set them aside before anything else so
+   `check` tests the sync candidate itself: on a clean tree, note both commits
+   (`git rev-parse HEAD origin/develop`), `git reset --hard origin/develop`,
+   and after step 3 `git cherry-pick <old origin/develop>..<old tip>`. Then,
+   in the task worktree, `git fetch official` and `git rebase official/develop`.
+   The thread stays on its task branch. With no task commits it has the same
+   baseline as `origin/develop`, so this rebases the downstream series alone.
    Resolve conflicts by the "Upstream first" rules.
+   Fixes that only adapt fork patches to the new upstream (build breaks, test
+   stubs, test expectations for cache versions) go into the series' one
+   `fix: adapt fork patches to upstream` commit: commit them with
+   `git commit --fixup=<that commit>` and squash with
+   `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash official/develop`. Do not
+   add a dated adaptation commit per sync. Fix code that a commit above the
+   adaptation commit added in that commit instead (`--fixup=<that commit>`),
+   and resolve a conflict inside one feature's commit, such as a cache-version
+   bump, in that commit. Commits keep their subjects, so later `sync-publish`
+   runs need no override.
 2. Validate the rebased series with `scripts/fork-workflow.sh check`, unless
    upstream changed only files the build and tests do not read. Add static
    analysis or targeted compatibility builds as required by the diff under
    [Local checks](builds.md#local-checks); changed shared source alone does not
-   require `--full`.
-3. Publish it with `scripts/fork-workflow.sh sync-publish <commit>`, where
-   `<commit>` is the rebased series without the task's own commits (`HEAD` when
-   the task has none yet). The script checks that the commit contains the
+   require `--full`. A sync does not run the four `firmware-handoff` reviews
+   (its step 2; its step 5 defers syncs to this page): one independent read-only reviewer on a different model checks
+   the conflict resolutions and the adaptation commit.
+3. Publish it with `scripts/fork-workflow.sh sync-publish HEAD`. The script
+   checks that the commit contains the
    upstream tip and no merge commits, that every commit subject of
    `origin/develop`'s downstream series is still in the candidate's (a pull request merged while the rebase was
    in progress would otherwise be dropped, as happened on 2026-10-11; set
@@ -104,6 +118,7 @@ to this list.
 | `AGENTS.md` | top | Pointer to `docs/FORK.md`. |
 | `AGENTS.md` | Human ownership | The standing authorization replaces "fully autonomous agents are forbidden", ask-first commits, push-on-instruction, never opening a PR and human-written PR descriptions for fork work. The original rules are restated for the official project. Review subagents stay read-only. |
 | `AGENTS.md` | Mandatory firmware handoff | Human acceptance and "hardware testing before a PR" follow the authorization for fork PRs (upstream replaced the checklist with this paragraph on 2026-10-11). |
+| `CLAUDE.md` | whole file | Deleted: every agent loads `AGENTS.md` ([setup.md](setup.md#instruction-file-maintenance)). If upstream changes it, check whether it adds anything `AGENTS.md` lacks. |
 | `.agents/rules/git-workflow.md` | Repository Detection Protocol | Roles of `origin`, `official`, `upstream`. |
 | `.agents/rules/git-workflow.md` | Branch Naming Convention | Notes that T3-assigned names are kept and `feature/`, `codex/` are accepted. |
 | `.agents/rules/testing-debugging.md` | Code Quality | Exception for `scripts/fork-workflow.sh check` (upstream moved the formatting rule here from `environment.md`). |
