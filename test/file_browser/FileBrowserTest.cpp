@@ -154,7 +154,7 @@ TEST_F(FileBrowserTest, RenamePreservesBookmarkRecoveryAndReadingState) {
   fake::add(oldBookmarks, "uncommitted-primary");
   fake::add(oldBookmarks + ".bak", "committed-backup");
   fake::add(oldBookmarks + ".new", "staged");
-  const auto oldCache = getBookCachePath(oldPath), newCache = getBookCachePath(newPath);
+  const auto oldCache = bookCache(oldPath), newCache = bookCache(newPath);
   fake::add(oldCache, "cache");
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Finished}));
   APP_STATE.openEpubPath = oldPath;
@@ -201,7 +201,7 @@ TEST_F(FileBrowserTest, RenameFailureRollsBackAllMovedFilesAndTargetState) {
   fake::add(oldBookmarks, "primary");
   fake::add(oldBookmarks + ".bak", "backup");
   fake::add(oldBookmarks + ".new", "stage");
-  fake::add(getBookCachePath(oldPath), "cache");
+  fake::add(bookCache(oldPath), "cache");
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Finished}));
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(newPath), {false, library::ReadingState::Reading}));
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(newPath), {}));
@@ -217,8 +217,8 @@ TEST_F(FileBrowserTest, RenameFailureRollsBackAllMovedFilesAndTargetState) {
   EXPECT_FALSE(Storage.exists(newBookmarks.c_str()));
   EXPECT_FALSE(Storage.exists((newBookmarks + ".bak").c_str()));
   EXPECT_FALSE(Storage.exists((newBookmarks + ".new").c_str()));
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
-  EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
   EXPECT_EQ(bytes(oldPath + ".key"), "key");
   EXPECT_EQ(bytes(oldPath + ".rights"), "rights");
   EXPECT_FALSE(Storage.exists((newPath + ".key").c_str()));
@@ -263,14 +263,14 @@ TEST_F(FileBrowserTest, MoveIntoFolderCarriesBookmarksCacheAndReadingState) {
   fake::add(oldPath + ".rights", "rights");
   fake::add(oldPath + ".meta.json", "meta");
   fake::add(BookmarkUtil::getBookmarkPath(oldPath), "marks");
-  fake::add(getBookCachePath(oldPath), "cache");
+  fake::add(bookCache(oldPath), "cache");
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Finished}));
-  ASSERT_TRUE(isBookPathFree(newPath));
+  ASSERT_TRUE(isBookPathFree(newPath, oldPath));
   ASSERT_TRUE(moveBookWithState(oldPath, newPath));
   EXPECT_FALSE(Storage.exists(oldPath.c_str()));
   EXPECT_TRUE(Storage.exists(newPath.c_str()));
   EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(newPath)), "marks");
-  EXPECT_EQ(bytes(getBookCachePath(newPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(newPath)), "cache");
   EXPECT_EQ(bytes(newPath + ".key"), "key");
   EXPECT_EQ(bytes(newPath + ".rights"), "rights");
   EXPECT_EQ(bytes(newPath + ".meta.json"), "meta");
@@ -296,10 +296,12 @@ TEST_F(FileBrowserTest, BookPathIsTakenByLeftoverClippings) {
 }
 
 TEST_F(FileBrowserTest, BookPathIsTakenByLeftoverStateWithoutTheBook) {
-  const std::string path = "/read/Done.epub";
-  EXPECT_TRUE(isBookPathFree(path));
-  fake::add(getBookCachePath(path), "stale");
-  EXPECT_FALSE(isBookPathFree(path));
+  // The cache key comes from the book that would move there.
+  const std::string path = "/read/Done.epub", source = "/Books/Done.epub";
+  fake::add(source);
+  EXPECT_TRUE(isBookPathFree(path, source));
+  fake::add(bookCache(path), "stale");
+  EXPECT_FALSE(isBookPathFree(path, source));
   fake::reset();
   fake::add(BookmarkUtil::getBookmarkPath(path) + ".new", "stale");
   EXPECT_FALSE(isBookPathFree(path));
@@ -315,7 +317,7 @@ TEST_F(FileBrowserTest, ExistingDestinationBookRejectsMoveBeforeStateWrites) {
   fake::add(newPath, "destination book");
   fake::add(oldPath + ".key", "key");
   fake::add(oldPath + ".rights", "rights");
-  fake::add(getBookCachePath(oldPath), "cache");
+  fake::add(bookCache(oldPath), "cache");
   fake::add(BookmarkUtil::getBookmarkPath(oldPath), "marks");
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Finished}));
   const auto writes = fake::writesByPath;
@@ -324,11 +326,11 @@ TEST_F(FileBrowserTest, ExistingDestinationBookRejectsMoveBeforeStateWrites) {
   EXPECT_EQ(bytes(newPath), "destination book");
   EXPECT_EQ(bytes(oldPath + ".key"), "key");
   EXPECT_EQ(bytes(oldPath + ".rights"), "rights");
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(oldPath)), "marks");
   EXPECT_FALSE(Storage.exists((newPath + ".key").c_str()));
   EXPECT_FALSE(Storage.exists((newPath + ".rights").c_str()));
-  EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
   EXPECT_FALSE(Storage.exists(BookmarkUtil::getBookmarkPath(newPath).c_str()));
   EXPECT_EQ(fake::writesByPath, writes);
   expectState(oldPath, true, library::ReadingState::Finished);
@@ -339,20 +341,20 @@ TEST_F(FileBrowserTest, MissingSourceBookLeavesOrphanedStateAndSidecarsUntouched
   const std::string oldPath = "/Old.epub", newPath = "/New.epub";
   fake::add(oldPath + ".key", "key");
   fake::add(oldPath + ".rights", "rights");
-  fake::add(getBookCachePath(oldPath), "cache");
+  fake::add(bookCache(oldPath), "cache");
   fake::add(BookmarkUtil::getBookmarkPath(oldPath), "marks");
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Finished}));
   const auto writes = fake::writesByPath;
   EXPECT_FALSE(moveBookWithState(oldPath, newPath));
   EXPECT_EQ(bytes(oldPath + ".key"), "key");
   EXPECT_EQ(bytes(oldPath + ".rights"), "rights");
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(oldPath)), "marks");
   EXPECT_FALSE(Storage.exists(oldPath.c_str()));
   EXPECT_FALSE(Storage.exists(newPath.c_str()));
   EXPECT_FALSE(Storage.exists((newPath + ".key").c_str()));
   EXPECT_FALSE(Storage.exists((newPath + ".rights").c_str()));
-  EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
   EXPECT_FALSE(Storage.exists(BookmarkUtil::getBookmarkPath(newPath).c_str()));
   EXPECT_EQ(fake::writesByPath, writes);
   expectState(oldPath, true, library::ReadingState::Finished);
@@ -393,7 +395,7 @@ TEST_F(FileBrowserTest, SidecarFailureRollsBackWithoutDependingOnOldStateRemoval
       fake::add(oldPath, "book");
       fake::add(oldPath + ".key", "key");
       fake::add(oldPath + ".rights", "rights");
-      fake::add(getBookCachePath(oldPath), "cache");
+      fake::add(bookCache(oldPath), "cache");
       fake::add(BookmarkUtil::getBookmarkPath(oldPath), "marks");
       ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Finished}));
       const auto originalState = bytes(statePath(oldPath));
@@ -404,13 +406,13 @@ TEST_F(FileBrowserTest, SidecarFailureRollsBackWithoutDependingOnOldStateRemoval
       EXPECT_EQ(bytes(oldPath), "book");
       EXPECT_EQ(bytes(oldPath + ".key"), "key");
       EXPECT_EQ(bytes(oldPath + ".rights"), "rights");
-      EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+      EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
       EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(oldPath)), "marks");
       EXPECT_EQ(bytes(statePath(oldPath)), originalState);
       EXPECT_FALSE(Storage.exists(newPath.c_str()));
       EXPECT_FALSE(Storage.exists((newPath + ".key").c_str()));
       EXPECT_FALSE(Storage.exists((newPath + ".rights").c_str()));
-      EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+      EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
       EXPECT_FALSE(Storage.exists(BookmarkUtil::getBookmarkPath(newPath).c_str()));
       expectState(newPath, false, library::ReadingState::Unread);
     }
@@ -440,7 +442,7 @@ TEST_F(FileBrowserTest, RenameAndMoveNeverOverwriteDestinationReadingState) {
       SCOPED_TRACE(favorite);
       fake::reset();
       fake::add(oldPath, "book");
-      fake::add(getBookCachePath(oldPath), "cache");
+      fake::add(bookCache(oldPath), "cache");
       fake::add(BookmarkUtil::getBookmarkPath(oldPath), "marks");
       ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Finished}));
       ASSERT_TRUE(library::writeBookState(library::bookStateKey(newPath), {favorite, reading}));
@@ -451,9 +453,9 @@ TEST_F(FileBrowserTest, RenameAndMoveNeverOverwriteDestinationReadingState) {
       ui.renameSelectedFile(oldPath, "Old.epub", "New", ".epub");
       EXPECT_EQ(bytes(oldPath), "book");
       EXPECT_FALSE(Storage.exists(newPath.c_str()));
-      EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+      EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
       EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(oldPath)), "marks");
-      EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+      EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
       EXPECT_FALSE(Storage.exists(BookmarkUtil::getBookmarkPath(newPath).c_str()));
       expectState(oldPath, true, library::ReadingState::Finished);
       expectState(newPath, favorite, reading);
@@ -559,18 +561,18 @@ class RelinkBookStateTest : public FileBrowserTest {
     fake::add(newPath);
     fake::add(BookmarkUtil::getBookmarkPath(oldPath), "primary");
     fake::add(BookmarkUtil::getBookmarkPath(oldPath) + ".bak", "backup");
-    fake::add(getBookCachePath(oldPath), "cache");
+    fake::add(bookCache(oldPath), "cache");
     ASSERT_TRUE(library::writeBookState(library::bookStateKey(oldPath), {true, library::ReadingState::Reading}));
   }
 };
 
 TEST_F(RelinkBookStateTest, MovesCacheBookmarksAndReadingStateAndDropsTheOldState) {
   ASSERT_TRUE(relinkBookState(oldPath, newPath));
-  EXPECT_EQ(bytes(getBookCachePath(newPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(newPath)), "cache");
   EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(newPath)), "primary");
   EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(newPath) + ".bak"), "backup");
   expectState(newPath, true, library::ReadingState::Reading);
-  EXPECT_FALSE(Storage.exists(getBookCachePath(oldPath).c_str()));
+  EXPECT_FALSE(Storage.exists(bookCache(oldPath).c_str()));
   EXPECT_FALSE(Storage.exists(BookmarkUtil::getBookmarkPath(oldPath).c_str()));
   expectState(oldPath, false, library::ReadingState::Unread);
   EXPECT_TRUE(Storage.exists(newPath.c_str()));
@@ -590,13 +592,13 @@ TEST_F(RelinkBookStateTest, ExternalRelinkLeavesProtectionSidecarsAtBothPathsUnt
 }
 
 TEST_F(RelinkBookStateTest, NeverOverwritesStateAlreadyBuiltAtTheNewPath) {
-  fake::add(getBookCachePath(newPath), "fresh cache");
+  fake::add(bookCache(newPath), "fresh cache");
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
-  EXPECT_EQ(bytes(getBookCachePath(newPath)), "fresh cache");
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(newPath)), "fresh cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   expectState(oldPath, true, library::ReadingState::Reading);
 
-  fake::files.erase(getBookCachePath(newPath));
+  fake::files.erase(bookCache(newPath));
   ASSERT_TRUE(library::writeBookState(library::bookStateKey(newPath), {false, library::ReadingState::Finished}));
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
   expectState(newPath, false, library::ReadingState::Finished);
@@ -606,28 +608,28 @@ TEST_F(RelinkBookStateTest, NeverOverwritesStateAlreadyBuiltAtTheNewPath) {
 TEST_F(RelinkBookStateTest, NeedsTheOldBookGoneAndTheNewBookPresent) {
   fake::add(oldPath);
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   fake::files.erase(oldPath);
   fake::files.erase(newPath);
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   EXPECT_FALSE(relinkBookState(oldPath, oldPath));
 }
 
 TEST_F(RelinkBookStateTest, BookWithoutStateChangesNothing) {
-  fake::files.erase(getBookCachePath(oldPath));
+  fake::files.erase(bookCache(oldPath));
   fake::files.erase(BookmarkUtil::getBookmarkPath(oldPath));
   fake::files.erase(BookmarkUtil::getBookmarkPath(oldPath) + ".bak");
   ASSERT_TRUE(library::removeBookState(library::bookStateKey(oldPath)));
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
-  EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
 }
 
 TEST_F(RelinkBookStateTest, FailureRollsEverythingBackAndKeepsTheOldState) {
   fake::blockedRenames.push_back({BookmarkUtil::getBookmarkPath(oldPath), BookmarkUtil::getBookmarkPath(newPath)});
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
-  EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
   EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(oldPath)), "primary");
   expectState(oldPath, true, library::ReadingState::Reading);
   expectState(newPath, false, library::ReadingState::Unread);
@@ -642,11 +644,11 @@ TEST_F(RelinkBookStateTest, MovesEveryClippingStoreFileAndLeavesNoneBehind) {
     EXPECT_EQ(bytes(clippingFile(newPath, suffix)), std::string("clip") + suffix);
     EXPECT_FALSE(Storage.exists(clippingFile(oldPath, suffix).c_str()));
   }
-  EXPECT_EQ(bytes(getBookCachePath(newPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(newPath)), "cache");
 }
 
 TEST_F(RelinkBookStateTest, ClippingsAloneAreStateWorthCarrying) {
-  fake::files.erase(getBookCachePath(oldPath));
+  fake::files.erase(bookCache(oldPath));
   fake::files.erase(BookmarkUtil::getBookmarkPath(oldPath));
   fake::files.erase(BookmarkUtil::getBookmarkPath(oldPath) + ".bak");
   ASSERT_TRUE(library::removeBookState(library::bookStateKey(oldPath)));
@@ -662,7 +664,7 @@ TEST_F(RelinkBookStateTest, ClippingsAlreadyAtTheNewPathBlockTheRelink) {
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
   EXPECT_EQ(bytes(clippingFile(oldPath)), "old clip");
   EXPECT_EQ(bytes(clippingFile(newPath)), "new clip");
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   expectState(oldPath, true, library::ReadingState::Reading);
 }
 
@@ -674,8 +676,8 @@ TEST_F(RelinkBookStateTest, FailedClippingMoveRollsBackClippingsCacheBookmarksAn
   EXPECT_EQ(bytes(clippingFile(oldPath)), "clip");
   EXPECT_EQ(bytes(clippingFile(oldPath, ".deleted")), "ids");
   EXPECT_FALSE(Storage.exists(clippingFile(newPath).c_str()));
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
-  EXPECT_FALSE(Storage.exists(getBookCachePath(newPath).c_str()));
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
   EXPECT_EQ(bytes(BookmarkUtil::getBookmarkPath(oldPath)), "primary");
   expectState(oldPath, true, library::ReadingState::Reading);
   expectState(newPath, false, library::ReadingState::Unread);
@@ -693,7 +695,7 @@ TEST_F(RelinkBookStateTest, FailedClippingRollbackStillRestoresTheOtherStoreFile
     EXPECT_TRUE(Storage.exists(clippingFile(oldPath, suffix).c_str()));
     EXPECT_FALSE(Storage.exists(clippingFile(newPath, suffix).c_str()));
   }
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   expectState(oldPath, true, library::ReadingState::Reading);
 }
 
@@ -704,7 +706,71 @@ TEST_F(RelinkBookStateTest, ClippingsOfTheOpenBookAreNeverMovedUnderIt) {
   EXPECT_FALSE(relinkBookState(oldPath, newPath));
   EXPECT_TRUE(Storage.exists(clippingFile(oldPath).c_str()));
   EXPECT_FALSE(Storage.exists(clippingFile(newPath).c_str()));
-  EXPECT_EQ(bytes(getBookCachePath(oldPath)), "cache");
+  EXPECT_EQ(bytes(bookCache(oldPath)), "cache");
   expectState(oldPath, true, library::ReadingState::Reading);
   CLIPPINGS.unload();
+}
+
+// Cached pages store absolute image paths under the old cache directory, so a
+// moved book must lay its sections out again; book metadata and progress stay.
+static void addLaidOutCache(const std::string& bookPath) {
+  const std::string cache = bookCache(bookPath);
+  fake::add(cache + "/book.bin", "book");
+  fake::add(cache + "/progress.bin", "progress");
+  fake::add(cache + "/img_0_0.bmp", "image");
+  fake::add(cache + "/sections/0.bin", "page with " + cache + "/img_0_0.bmp");
+  fake::add(cache + "/sections/1.bin", "page with " + cache + "/img_1_0.bmp");
+}
+
+template <typename ReadBytes>
+static void expectSectionsDropped(const std::string& bookPath, ReadBytes bytes) {
+  const std::string cache = bookCache(bookPath);
+  EXPECT_FALSE(Storage.exists((cache + "/sections/0.bin").c_str()));
+  EXPECT_FALSE(Storage.exists((cache + "/sections/1.bin").c_str()));
+  EXPECT_FALSE(Storage.exists((cache + "/sections").c_str()));
+  EXPECT_EQ(bytes(cache + "/book.bin"), "book");
+  EXPECT_EQ(bytes(cache + "/progress.bin"), "progress");
+  EXPECT_EQ(bytes(cache + "/img_0_0.bmp"), "image");
+}
+
+TEST_F(FileBrowserTest, MovedBookLaysOutItsSectionsAgain) {
+  const std::string oldPath = "/Books/Done.epub", newPath = "/read/Done.epub";
+  fake::add(oldPath);
+  addLaidOutCache(oldPath);
+  ASSERT_TRUE(moveBookWithState(oldPath, newPath));
+  expectSectionsDropped(newPath, [](const std::string& path) { return bytes(path); });
+}
+
+TEST_F(RelinkBookStateTest, RelinkedBookLaysOutItsSectionsAgain) {
+  fake::files.erase(bookCache(oldPath));
+  addLaidOutCache(oldPath);
+  ASSERT_TRUE(relinkBookState(oldPath, newPath));
+  expectSectionsDropped(newPath, [](const std::string& path) { return bytes(path); });
+}
+
+TEST_F(FileBrowserTest, FailedSectionCleanupLeavesTheBookInPlaceUntilRetried) {
+  const std::string oldPath = "/Books/Done.epub", newPath = "/read/Done.epub";
+  fake::add(oldPath);
+  addLaidOutCache(oldPath);
+  fake::failRemove = 0;
+  EXPECT_FALSE(moveBookWithState(oldPath, newPath));
+  ASSERT_TRUE(fake::failureTriggered);
+  const std::string oldCache = bookCache(oldPath);
+  EXPECT_TRUE(Storage.exists(oldPath.c_str()));
+  EXPECT_FALSE(Storage.exists(newPath.c_str()));
+  EXPECT_EQ(bytes(oldCache + "/sections/0.bin"), "page with " + oldCache + "/img_0_0.bmp");
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
+  ASSERT_TRUE(moveBookWithState(oldPath, newPath));
+  expectSectionsDropped(newPath, [](const std::string& path) { return bytes(path); });
+}
+
+TEST_F(FileBrowserTest, FailedMoveLeavesTheCacheAtTheOldPath) {
+  const std::string oldPath = "/Books/Done.epub", newPath = "/read/Done.epub";
+  fake::add(oldPath);
+  addLaidOutCache(oldPath);
+  fake::blockedRenames.push_back({oldPath, newPath});
+  EXPECT_FALSE(moveBookWithState(oldPath, newPath));
+  EXPECT_TRUE(Storage.exists(oldPath.c_str()));
+  expectSectionsDropped(oldPath, [](const std::string& path) { return bytes(path); });
+  EXPECT_FALSE(Storage.exists(bookCache(newPath).c_str()));
 }
