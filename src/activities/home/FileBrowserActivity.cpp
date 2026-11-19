@@ -518,7 +518,7 @@ void FileBrowserActivity::renameSelectedFile(const std::string& oldPath, const s
   if (!moveBookWithState(oldPath, newPath)) return;
   sleepImageChanged(newPath.c_str());
   library::markLibraryIndexDirty();
-  RECENT_BOOKS.updatePath(oldPath, newPath, getBookCachePath(oldPath), getBookCachePath(newPath));
+  RECENT_BOOKS.updatePath(oldPath, newPath, getBookCachePath(oldPath, newPath), getBookCachePath(newPath));
   if (APP_STATE.openEpubPath == oldPath) {
     APP_STATE.openEpubPath = newPath;
     if (!APP_STATE.saveToFile()) LOG_ERR("FileBrowser", "Failed to save renamed open-book path");
