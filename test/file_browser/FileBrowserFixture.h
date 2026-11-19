@@ -209,5 +209,11 @@ class FileBrowserActivity {
   bool handleButtons();
   size_t findEntry(const std::string&) const;
 };
-std::string getBookCachePath(const std::string&);
 std::string getFileExtension(const std::string&);
+
+// Cache directory of a book created by fake::add's defaults (4 bytes, timestamp 1),
+// wherever that book currently lives: a move keeps the file's size and timestamp.
+inline std::string bookCache(const std::string& path) {
+  if (!FsHelpers::hasReflowableBookExtension(std::string_view(path))) return getBookCachePath(path);
+  return "/.crosspoint/epub_" + std::to_string(std::hash<std::string>{}(path)) + "_4_1";
+}
