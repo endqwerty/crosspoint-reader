@@ -18,6 +18,10 @@ edition copied over the old file), gets a new cache and is indexed again. The
 reading position in the old cache's `progress.bin` does not carry over, and the
 old directory stays until **Delete Book Cache** or a cache cleanup removes it.
 Bookmarks and Library reading state live outside the cache and are not touched.
+Upstream's `Epub::findCachePath` moves a path-only `epub_<hash>` cache from older
+firmware to the new name on the book's own lookup; the fork's moves
+(`util/BookStateMove`) use it for the book's own path and the key alone for a move
+target or a Calibre relink, so a relinked old-style cache is indexed again.
 
 ## Load orchestration (`Epub::load`)
 

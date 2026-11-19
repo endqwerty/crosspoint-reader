@@ -3,10 +3,14 @@
 #include <string>
 
 // Reader cache directory for a book path, or empty when the file type has none.
-std::string getBookCachePath(const std::string& path);
+// An EPUB cache is also named by the size and timestamp of the file at identitySourcePath.
+std::string getBookCachePath(const std::string& path, const std::string& identitySourcePath);
+inline std::string getBookCachePath(const std::string& path) { return getBookCachePath(path, path); }
 
 // True when no book/cache/bookmarks/key/rights exist and Library state is readable and default.
-bool isBookPathFree(const std::string& path);
+// identitySourcePath is the book that would move to path.
+bool isBookPathFree(const std::string& path, const std::string& identitySourcePath);
+inline bool isBookPathFree(const std::string& path) { return isBookPathFree(path, path); }
 
 // Moves a book together with its path-keyed state: reader cache, bookmark files
 // and Library reading state, plus reflowable-book .key/.rights sidecars.
