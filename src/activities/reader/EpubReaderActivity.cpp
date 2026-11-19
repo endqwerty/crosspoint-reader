@@ -163,7 +163,7 @@ std::string buildReadFolderDestination(const std::string& srcPath) {
 
   Storage.mkdir(READ_FOLDER);
   std::string dstPath = std::string(READ_FOLDER) + "/" + filename;
-  if (isBookPathFree(dstPath)) {
+  if (isBookPathFree(dstPath, srcPath)) {
     return dstPath;
   }
 
@@ -174,7 +174,7 @@ std::string buildReadFolderDestination(const std::string& srcPath) {
   do {
     dstPath = std::string(READ_FOLDER) + "/" + base + " (" + std::to_string(suffix) + ")" + ext;
     suffix++;
-  } while (!isBookPathFree(dstPath) && suffix < 100);
+  } while (!isBookPathFree(dstPath, srcPath) && suffix < 100);
   return dstPath;
 }
 
@@ -186,7 +186,7 @@ void moveFinishedBookToReadFolder(const std::string& srcPath, const std::string&
   }
 
   library::markLibraryIndexDirty();
-  RECENT_BOOKS.updatePath(srcPath, dstPath, getBookCachePath(srcPath), getBookCachePath(dstPath));
+  RECENT_BOOKS.updatePath(srcPath, dstPath, getBookCachePath(srcPath, dstPath), getBookCachePath(dstPath));
   syncEngine::sleepBookMoved(srcPath, dstPath);
   if (APP_STATE.openEpubPath == srcPath) {
     APP_STATE.openEpubPath = dstPath;

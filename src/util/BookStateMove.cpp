@@ -1,5 +1,6 @@
 #include "BookStateMove.h"
 
+#include <Epub.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
 #include <LibraryBookState.h>
@@ -14,16 +15,12 @@
 #include "BookmarkUtil.h"
 #include "ClippingStore.h"
 
-std::string getBookCachePath(const std::string& path) {
-  const char* prefix = nullptr;
+std::string getBookCachePath(const std::string& path, const std::string& identitySourcePath) {
   if (FsHelpers::hasReflowableBookExtension(std::string_view(path))) {
-    prefix = "epub_";
-  } else if (FsHelpers::hasXtcExtension(path)) {
-    prefix = "xtc_";
-  } else {
-    return "";
+    return Epub::makeCachePath(path, "/.crosspoint", identitySourcePath);
   }
-  return std::string("/.crosspoint/") + prefix + std::to_string(std::hash<std::string>{}(path));
+  if (!FsHelpers::hasXtcExtension(path)) return "";
+  return std::string("/.crosspoint/xtc_") + std::to_string(std::hash<std::string>{}(path));
 }
 
 namespace {
@@ -36,8 +33,9 @@ bool hasReadingState(const library::BookState& state) {
 }
 
 // Path-keyed state beside a book: reader cache, then bookmark primary, backup and staging files.
-void getStatePaths(const std::string& bookPath, const bool withBookmarks, std::string (&paths)[STATE_PATH_COUNT]) {
-  paths[0] = getBookCachePath(bookPath);
+void getStatePaths(const std::string& bookPath, const std::string& identitySourcePath, const bool withBookmarks,
+                   std::string (&paths)[STATE_PATH_COUNT]) {
+  paths[0] = getBookCachePath(bookPath, identitySourcePath);
   if (!withBookmarks) return;
   paths[1] = BookmarkUtil::getBookmarkPath(bookPath);
   paths[2] = paths[1] + ".bak";
@@ -50,16 +48,18 @@ class RenameState {
  public:
   // includeClippings moves the clipping stores of a book renamed outside the device;
   // an on-device move leaves them to ClippingStore::moveBook.
-  RenameState(const std::string& oldPath, const std::string& newPath, const bool includeBookSidecars,
-              const bool includeClippings = false)
+  // identitySourcePath is the book file as it exists while the move runs; it names both cache directories.
+  RenameState(const std::string& oldPath, const std::string& newPath, const std::string& identitySourcePath,
+              const bool includeBookSidecars, const bool includeClippings = false)
       : oldKey(library::bookStateKey(oldPath)), newKey(library::bookStateKey(newPath)) {
     const bool withBookmarks = FsHelpers::hasReflowableBookExtension(std::string_view(oldPath));
     if (includeClippings && withBookmarks) {
       oldBook = oldPath;
       newBook = newPath;
     }
-    getStatePaths(oldPath, withBookmarks, oldPaths);
-    getStatePaths(newPath, withBookmarks, newPaths);
+    getStatePaths(oldPath, identitySourcePath, withBookmarks, oldPaths);
+    getStatePaths(newPath, identitySourcePath, withBookmarks, newPaths);
+    withSections = withBookmarks && oldPaths[0] != newPaths[0];
     if (includeBookSidecars && withBookmarks) {
       for (size_t i = 0; i < BOOK_SIDECAR_COUNT; ++i) {
         oldSidecars[i] = oldPath + BOOK_SIDECAR_SUFFIXES[i];
@@ -113,6 +113,7 @@ class RenameState {
       return false;
     }
     stateWritten = oldKey != newKey;
+    if (withSections && !dropSections()) return false;
     for (int i = 0; i < STATE_PATH_COUNT; ++i) {
       if (oldPaths[i].empty() || oldPaths[i] == newPaths[i] || !Storage.exists(oldPaths[i].c_str())) continue;
       if (!Storage.rename(oldPaths[i].c_str(), newPaths[i].c_str())) {
@@ -142,6 +143,16 @@ class RenameState {
   void commit() { committed = true; }
 
  private:
+  // Cached pages hold absolute image paths under the old cache directory, so a moved
+  // book lays its sections out again. They go before anything moves: a partial
+  // delete leaves only pages that are still valid at the unchanged path.
+  bool dropSections() {
+    const std::string sections = oldPaths[0] + "/sections";
+    if (!Storage.exists(sections.c_str()) || Storage.removeDir(sections.c_str())) return true;
+    LOG_ERR("BookMove", "Cannot drop cached sections: %s", sections.c_str());
+    return false;
+  }
+
   std::string oldPaths[STATE_PATH_COUNT], newPaths[STATE_PATH_COUNT];
   bool moved[STATE_PATH_COUNT]{};
   std::string oldSidecars[BOOK_SIDECAR_COUNT], newSidecars[BOOK_SIDECAR_COUNT];
@@ -151,15 +162,16 @@ class RenameState {
   uint64_t oldKey, newKey;
   library::BookState previousState;
   bool stateWritten = false;
+  bool withSections = false;
   bool committed = false;
 };
 }  // namespace
 
-bool isBookPathFree(const std::string& path) {
+bool isBookPathFree(const std::string& path, const std::string& identitySourcePath) {
   if (Storage.exists(path.c_str())) return false;
   std::string paths[STATE_PATH_COUNT];
   const bool withBookmarks = FsHelpers::hasReflowableBookExtension(std::string_view(path));
-  getStatePaths(path, withBookmarks, paths);
+  getStatePaths(path, identitySourcePath, withBookmarks, paths);
   if (std::any_of(std::begin(paths), std::end(paths), [](const std::string& statePath) {
         return !statePath.empty() && Storage.exists(statePath.c_str());
       })) {
@@ -180,8 +192,9 @@ bool relinkBookState(const std::string& oldPath, const std::string& newPath) {
   if (oldPath == newPath || Storage.exists(oldPath.c_str()) || !Storage.exists(newPath.c_str())) return false;
   const bool withBookmarks = FsHelpers::hasReflowableBookExtension(std::string_view(oldPath));
   std::string oldPaths[STATE_PATH_COUNT], newPaths[STATE_PATH_COUNT];
-  getStatePaths(oldPath, withBookmarks, oldPaths);
-  getStatePaths(newPath, withBookmarks, newPaths);
+  // The old book is gone: its cache is found only if the renamed file kept its size and timestamp.
+  getStatePaths(oldPath, newPath, withBookmarks, oldPaths);
+  getStatePaths(newPath, newPath, withBookmarks, newPaths);
   const uint64_t oldKey = library::bookStateKey(oldPath);
   library::BookState oldState, newState;
   if (!library::readBookState(oldKey, oldState) || !library::readBookState(library::bookStateKey(newPath), newState)) {
@@ -202,7 +215,7 @@ bool relinkBookState(const std::string& oldPath, const std::string& newPath) {
     LOG_DBG("BookMove", "Keeping existing state at %s; not relinking %s", newPath.c_str(), oldPath.c_str());
     return false;
   }
-  auto state = makeUniqueNoThrow<RenameState>(oldPath, newPath, false, true);
+  auto state = makeUniqueNoThrow<RenameState>(oldPath, newPath, newPath, false, true);
   if (!state) {
     LOG_ERR("BookMove", "OOM: relink state");
     return false;
@@ -222,7 +235,7 @@ bool moveBookWithState(const std::string& oldPath, const std::string& newPath) {
     LOG_ERR("BookMove", "Book target already exists: %s", newPath.c_str());
     return false;
   }
-  auto state = makeUniqueNoThrow<RenameState>(oldPath, newPath, true);
+  auto state = makeUniqueNoThrow<RenameState>(oldPath, newPath, oldPath, true);
   if (!state) {
     LOG_ERR("BookMove", "OOM: move state");
     return false;

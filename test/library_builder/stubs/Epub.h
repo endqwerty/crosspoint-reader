@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <string>
 
@@ -23,6 +24,15 @@ class Epub {
 
  public:
   Epub(const std::string& path, const char*) : path(path) {}
+
+  // Same key as production: path hash, then the identity file's size and timestamp (0 when absent).
+  static std::string makeCachePath(const std::string& filepath, const std::string& cacheDir,
+                                   const std::string& identitySourcePath) {
+    const auto it = fake::files.find(identitySourcePath);
+    const bool found = it != fake::files.end() && it->second && !it->second->directory;
+    return cacheDir + "/epub_" + std::to_string(std::hash<std::string>{}(filepath)) + "_" +
+           std::to_string(found ? it->second->bytes.size() : 0) + "_" + std::to_string(found ? it->second->time : 0);
+  }
 
   bool loadMetadata(std::string& title, std::string& author) {
     ++fake::parses;
