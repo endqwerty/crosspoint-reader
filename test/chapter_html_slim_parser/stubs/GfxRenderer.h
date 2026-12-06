@@ -84,6 +84,7 @@ class GfxRenderer {
   }
   int getScreenWidth() const { return 480; }
   int getScreenHeight() const { return 800; }
+  bool glyphIntersectsStrip(int, int, int, int) const { return true; }
   std::map<int, int> fontLineHeights;
   std::map<int, float> fontSizePixels;
   std::map<int, int> fontAscenders;
