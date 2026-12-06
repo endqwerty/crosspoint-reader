@@ -519,3 +519,73 @@ TEST(ZipFileBoundsTest, InvalidLocalSignaturesAreRejectedWithoutSignedShiftOverf
   Sink sink;
   EXPECT_FALSE(zip.readFileToStream("a.xhtml", sink, 8));
 }
+
+namespace {
+void makeDirectoryWithComment(size_t length, uint8_t fill) {
+  makeDirectory();
+  auto& bytes = cache_test::files[path];
+  write16(bytes, bytes.size() - 2, static_cast<uint16_t>(length));
+  const size_t start = bytes.size();
+  bytes.resize(start + length, fill);
+  for (size_t i = 0; fill == 'P' && i + 4 <= length; i += 4) write32(bytes, start + i, 0x06054b50);
+}
+}  // namespace
+
+TEST(ZipFileBoundsTest, TrailerIsFoundBehindCommentsUpToTheZipLimit) {
+  std::vector<size_t> lengths;
+  for (size_t length = 0; length <= 4200; ++length) lengths.push_back(length);
+  for (size_t length : {size_t{20000}, size_t{65534}, size_t{65535}}) lengths.push_back(length);
+  for (uint8_t fill : {uint8_t{0}, uint8_t{'P'}}) {
+    for (size_t length : lengths) {
+      SCOPED_TRACE(length);
+      SCOPED_TRACE(static_cast<int>(fill));
+      makeDirectoryWithComment(length, fill);
+      ZipFile zip(path);
+      ASSERT_EQ(lookupBoth(zip), 2);
+    }
+  }
+}
+
+TEST(ZipFileBoundsTest, TrailerFartherThanTheLongestCommentIsRejected) {
+  makeDirectoryWithComment(65535, 0);
+  cache_test::files[path].push_back(0);
+  ZipFile zip(path);
+  EXPECT_EQ(lookupBoth(zip), -1);
+}
+
+TEST(ZipFileBoundsTest, InvalidTrailerForgedInsideTheCommentDoesNotHideTheRealOne) {
+  makeDirectoryWithComment(22, 0);
+  auto& bytes = cache_test::files[path];
+  const size_t forged = bytes.size() - 22;
+  write32(bytes, forged, 0x06054b50);
+  write16(bytes, forged + 4, 1);
+  ZipFile zip(path);
+  EXPECT_EQ(lookupBoth(zip), 2);
+}
+
+TEST(ZipFileBoundsTest, EveryReadAndSeekFailureBehindALongCommentRejectsTheScan) {
+  makeDirectoryWithComment(5000, 0);
+  int reads, seeks;
+  {
+    ZipFile zip(path);
+    ASSERT_EQ(lookupBoth(zip), 2);
+    reads = cache_test::reads;
+    seeks = cache_test::seeks;
+  }
+  for (bool read : {false, true}) {
+    for (int failAt = 0; failAt < (read ? reads : seeks); ++failAt) {
+      SCOPED_TRACE(read);
+      SCOPED_TRACE(failAt);
+      makeDirectoryWithComment(5000, 0);
+      if (read)
+        cache_test::failRead = failAt;
+      else
+        cache_test::failSeek = failAt;
+      ZipFile zip(path);
+      EXPECT_EQ(lookupBoth(zip), -1);
+      EXPECT_FALSE(zip.isOpen());
+      cache_test::resetFaults();
+      EXPECT_EQ(lookupBoth(zip), 2);
+    }
+  }
+}
