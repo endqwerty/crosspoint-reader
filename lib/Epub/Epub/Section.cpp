@@ -99,7 +99,8 @@ namespace {
 // v84: Record non-TOC anchors on their exact rendered page (including multi-page paragraphs and carry-over).
 // Fork v85: upstream v84 plus pagebreak-marker handling.
 // Fork v86: images fit inside CSS width+height boxes and resolve vh, vw and auto.
-constexpr uint8_t SECTION_FILE_VERSION = 86;
+// Fork v87: ordered lists honor the start attribute.
+constexpr uint8_t SECTION_FILE_VERSION = 87;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
