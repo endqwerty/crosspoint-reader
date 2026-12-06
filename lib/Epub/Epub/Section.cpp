@@ -97,7 +97,8 @@ namespace {
 // v81: Support final shaping of Arabic ae (U+06D5)
 // v83: Lines store whether they are a heading and, in tables, their cell's right edge, for reading guidelines.
 // Fork v84: upstream v83 plus pagebreak-marker handling.
-constexpr uint8_t SECTION_FILE_VERSION = 84;
+// Fork v85: images fit inside CSS width+height boxes and resolve vh, vw and auto.
+constexpr uint8_t SECTION_FILE_VERSION = 85;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
