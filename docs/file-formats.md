@@ -91,6 +91,13 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 89 (fork)
+
+The byte layout is unchanged from version 88. Ordered lists (`<ol>`) honor the
+HTML `start` attribute instead of always numbering from 1. List markers are
+stored in the cached text blocks, so version 89 rebuilds completed and partial
+sections. The partial-section sentinel is 193.
+
 ### Version 88 (fork)
 
 The byte layout is unchanged from version 87. An EPUB image with both a CSS
@@ -557,7 +564,7 @@ superscript, and subscript. The format also includes:
   on-disk order mirrors the in-RAM arena so the firmware reads a whole block
   payload with a single allocation and a single SD read
 
-ImHex pattern for completed Sections. This pattern accepts version 87 only and
+ImHex pattern for completed Sections. This pattern accepts version 88 only and
 rejects partial Sections marked `0xC4`.
 
 ```c++
