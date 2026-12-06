@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <new>
 
 #include "Epub.h"
@@ -2088,8 +2089,9 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                 int displayHeight = 0;
                 const float emSize = static_cast<float>(self->renderer.getFontAscenderSize(self->fontId));
                 const CssStyle& imgStyle = cssStyle;
-                const bool hasCssHeight = imgStyle.hasImageHeight();
-                const bool hasCssWidth = imgStyle.hasImageWidth();
+                const bool validImageDimensions = dims.width > 0 && dims.height > 0;
+                const bool hasCssHeight = validImageDimensions && imgStyle.hasImageHeight();
+                const bool hasCssWidth = validImageDimensions && imgStyle.hasImageWidth();
 
                 // Compute effective container width for percentage-based image sizes.
                 // If the image is inside a block with horizontal margins/padding (e.g.
@@ -2103,41 +2105,37 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                   }
                 }
 
-                if (hasCssHeight && hasCssWidth && dims.width > 0 && dims.height > 0) {
-                  // Both CSS height and width set: resolve both, then clamp to viewport preserving requested ratio
-                  displayHeight = static_cast<int>(
-                      imgStyle.imageHeight.toPixels(emSize, static_cast<float>(self->viewportHeight)) + 0.5f);
-                  displayWidth =
-                      static_cast<int>(imgStyle.imageWidth.toPixels(emSize, static_cast<float>(containerWidth)) + 0.5f);
-                  if (displayHeight < 1) displayHeight = 1;
-                  if (displayWidth < 1) displayWidth = 1;
-                  if (displayWidth > containerWidth || displayHeight > self->viewportHeight) {
-                    float scaleX =
-                        (displayWidth > containerWidth) ? static_cast<float>(containerWidth) / displayWidth : 1.0f;
-                    float scaleY = (displayHeight > self->viewportHeight)
-                                       ? static_cast<float>(self->viewportHeight) / displayHeight
-                                       : 1.0f;
-                    float scale = (scaleX < scaleY) ? scaleX : scaleY;
-                    displayWidth = static_cast<int>(displayWidth * scale + 0.5f);
-                    displayHeight = static_cast<int>(displayHeight * scale + 0.5f);
-                    if (displayWidth < 1) displayWidth = 1;
-                    if (displayHeight < 1) displayHeight = 1;
+                const auto resolveImageDimension = [&](const CssLength& length, const int percentBase) {
+                  const float pixels = length.toImagePixels(emSize, static_cast<float>(percentBase),
+                                                            static_cast<float>(self->viewportWidth),
+                                                            static_cast<float>(self->viewportHeight));
+                  // Very large publisher lengths must still convert before the image is fit to the page.
+                  constexpr float maxDimension = static_cast<float>(std::numeric_limits<int>::max() / 2);
+                  return static_cast<int>(std::clamp(pixels + 0.5f, 1.0f, maxDimension));
+                };
+                if (hasCssHeight) displayHeight = resolveImageDimension(imgStyle.imageHeight, self->viewportHeight);
+                if (hasCssWidth) displayWidth = resolveImageDimension(imgStyle.imageWidth, containerWidth);
+
+                if (hasCssHeight && hasCssWidth) {
+                  // Both CSS dimensions form a box: fit the artwork inside it instead of stretching it.
+                  displayWidth = std::min(displayWidth, containerWidth);
+                  displayHeight = std::min<int>(displayHeight, self->viewportHeight);
+                  if (static_cast<int64_t>(displayWidth) * dims.height <=
+                      static_cast<int64_t>(displayHeight) * dims.width) {
+                    displayHeight = std::max(
+                        1, static_cast<int>((static_cast<int64_t>(displayWidth) * dims.height + dims.width / 2) /
+                                            dims.width));
+                  } else {
+                    displayWidth = std::max(
+                        1, static_cast<int>((static_cast<int64_t>(displayHeight) * dims.width + dims.height / 2) /
+                                            dims.height));
                   }
                   LOG_DBG("EHP", "Display size from CSS height+width: %dx%d", displayWidth, displayHeight);
-                } else if (hasCssHeight && !hasCssWidth && dims.width > 0 && dims.height > 0) {
-                  // Use CSS height (resolve % against viewport height) and derive width from aspect ratio
-                  displayHeight = static_cast<int>(
-                      imgStyle.imageHeight.toPixels(emSize, static_cast<float>(self->viewportHeight)) + 0.5f);
-                  if (displayHeight < 1) displayHeight = 1;
+                } else if (hasCssHeight) {
+                  // Derive width from the aspect ratio, then clamp to the page preserving it
+                  displayHeight = std::min<int>(displayHeight, self->viewportHeight);
                   displayWidth =
                       static_cast<int>(displayHeight * (static_cast<float>(dims.width) / dims.height) + 0.5f);
-                  if (displayHeight > self->viewportHeight) {
-                    displayHeight = self->viewportHeight;
-                    // Rescale width to preserve aspect ratio when height is clamped
-                    displayWidth =
-                        static_cast<int>(displayHeight * (static_cast<float>(dims.width) / dims.height) + 0.5f);
-                    if (displayWidth < 1) displayWidth = 1;
-                  }
                   if (displayWidth > containerWidth) {
                     displayWidth = containerWidth;
                     // Rescale height to preserve aspect ratio when width is clamped
@@ -2147,12 +2145,9 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                   }
                   if (displayWidth < 1) displayWidth = 1;
                   LOG_DBG("EHP", "Display size from CSS height: %dx%d", displayWidth, displayHeight);
-                } else if (hasCssWidth && !hasCssHeight && dims.width > 0 && dims.height > 0) {
-                  // Use CSS width (resolve % against container width) and derive height from aspect ratio
-                  displayWidth =
-                      static_cast<int>(imgStyle.imageWidth.toPixels(emSize, static_cast<float>(containerWidth)) + 0.5f);
-                  if (displayWidth > containerWidth) displayWidth = containerWidth;
-                  if (displayWidth < 1) displayWidth = 1;
+                } else if (hasCssWidth) {
+                  // Derive height from the aspect ratio, then clamp to the page preserving it
+                  displayWidth = std::min(displayWidth, containerWidth);
                   displayHeight =
                       static_cast<int>(displayWidth * (static_cast<float>(dims.height) / dims.width) + 0.5f);
                   if (displayHeight > self->viewportHeight) {

@@ -91,6 +91,20 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 82 (fork)
+
+The byte layout is unchanged from version 81. An EPUB image with both a CSS
+width and a CSS height now fits inside that box and keeps its proportions
+instead of stretching to it. Image `width` and `height` also accept `vh`,
+`vw` and `auto`. Version 82 rebuilds completed and partial sections; reading
+positions, bookmarks and Library metadata are preserved. The partial-section
+sentinel is 200.
+
+CSS cache version 23 (fork) stores three more length units, only on image
+dimensions: viewport height (5), viewport width (6) and an explicit `auto` (7).
+An `auto` keeps the property's defined bit so it overrides an earlier rule but
+sets no size. The record size is unchanged, and older CSS caches rebuild.
+
 ### Version 81 (fork)
 
 The byte layout is upstream version 80's, with the fork's pagebreak-marker
