@@ -21,6 +21,11 @@ constexpr uint16_t ZIP_METHOD_DEFLATED = 8;
 // Central directory header excluding the filename, extra field, and comment.
 constexpr size_t CENTRAL_HEADER_BYTES = 46;
 constexpr uint32_t CENTRAL_HEADER_SIGNATURE = 0x02014b50;
+constexpr size_t EOCD_BYTES = 22;
+constexpr uint32_t EOCD_SIGNATURE = 0x06054b50;
+// The EOCD record is followed only by its comment, which is at most 65535 bytes.
+constexpr size_t EOCD_SEARCH_BYTES = EOCD_BYTES + UINT16_MAX;
+constexpr size_t EOCD_WINDOW_BYTES = 1024;
 
 uint16_t readLe16(const uint8_t* bytes) {
   uint16_t value;
@@ -222,59 +227,57 @@ bool ZipFile::loadZipDetails() {
   if (!zip) return false;
 
   const size_t fileSize = file.size();
-  if (fileSize < 22) {
+  if (fileSize < EOCD_BYTES) {
     LOG_ERR("ZIP", "File too small to be a valid zip");
-    return false;  // Minimum EOCD size is 22 bytes
+    return false;
   }
 
-  // We scan the last 1KB (or the whole file if smaller) for the EOCD signature
-  // 0x06054b50 is stored as 0x50, 0x4b, 0x05, 0x06 in little-endian
-  const int scanRange = fileSize > 1024 ? 1024 : fileSize;
-  const auto buffer = makeUniqueNoThrow<uint8_t[]>(scanRange);
+  const size_t windowCapacity = std::min(fileSize, EOCD_WINDOW_BYTES);
+  const auto buffer = makeUniqueNoThrow<uint8_t[]>(windowCapacity);
   if (!buffer) {
-    LOG_ERR("ZIP", "Failed to allocate memory for EOCD scan buffer");
+    LOG_ERR("ZIP", "Failed to allocate %zu-byte EOCD scan buffer", windowCapacity);
     return false;
   }
 
-  if (!file.seek(fileSize - scanRange) || file.read(buffer.get(), scanRange) != scanRange) {
-    LOG_ERR("ZIP", "Failed to read EOCD scan buffer");
-    return false;
-  }
-
-  // Scan backwards for the signature
-  int foundOffset = -1;
-  for (int i = scanRange - 22; i >= 0; i--) {
-    constexpr uint32_t signature = 0x06054b50;
-    uint32_t candidate;
-    memcpy(&candidate, buffer.get() + i, sizeof(candidate));
-    if (candidate == signature && i + 22 + readLe16(buffer.get() + i + 20) == scanRange) {
-      foundOffset = i;
-      break;
+  // Windows step back from EOF and overlap by EOCD_BYTES - 1 so no record is split.
+  const size_t searchStart = fileSize - std::min(fileSize, EOCD_SEARCH_BYTES);
+  bool rejectedTrailer = false;
+  for (size_t windowEnd = fileSize;;) {
+    const size_t windowStart = windowEnd - searchStart > windowCapacity ? windowEnd - windowCapacity : searchStart;
+    const size_t windowBytes = windowEnd - windowStart;
+    if (!file.seek(windowStart) || file.read(buffer.get(), windowBytes) != static_cast<int>(windowBytes)) {
+      LOG_ERR("ZIP", "Failed to read EOCD scan buffer");
+      return false;
     }
+    for (size_t i = windowBytes - EOCD_BYTES + 1; i-- > 0;) {
+      const uint8_t* end = buffer.get() + i;
+      const uint64_t endPosition = static_cast<uint64_t>(windowStart) + i;
+      if (readLe32(end) != EOCD_SIGNATURE || endPosition + EOCD_BYTES + readLe16(end + 20) != fileSize) continue;
+      const uint32_t offset = readLe32(end + 16);
+      const uint32_t length = readLe32(end + 12);
+      const uint16_t entries = readLe16(end + 10);
+      if (readLe16(end + 4) != 0 || readLe16(end + 6) != 0 || readLe16(end + 8) != entries ||
+          static_cast<uint64_t>(offset) + length > endPosition || static_cast<uint64_t>(offset) + length > UINT32_MAX ||
+          static_cast<uint64_t>(entries) * CENTRAL_HEADER_BYTES > length) {
+        rejectedTrailer = true;
+        continue;
+      }
+      zipDetails.centralDirOffset = offset;
+      zipDetails.centralDirEnd = offset + length;
+      zipDetails.totalEntries = entries;
+      zipDetails.isSet = true;
+      return true;
+    }
+    if (windowStart == searchStart) break;
+    windowEnd = windowStart + EOCD_BYTES - 1;
   }
 
-  if (foundOffset == -1) {
-    LOG_ERR("ZIP", "EOCD signature not found in zip file");
-    return false;
-  }
-
-  const uint8_t* end = buffer.get() + foundOffset;
-  const uint64_t endPosition = fileSize - scanRange + foundOffset;
-  const uint32_t offset = readLe32(end + 16);
-  const uint32_t length = readLe32(end + 12);
-  const uint16_t entries = readLe16(end + 10);
-  if (readLe16(end + 4) != 0 || readLe16(end + 6) != 0 || readLe16(end + 8) != entries ||
-      static_cast<uint64_t>(offset) + length > endPosition || static_cast<uint64_t>(offset) + length > UINT32_MAX ||
-      static_cast<uint64_t>(entries) * CENTRAL_HEADER_BYTES > length ||
-      endPosition + 22 + readLe16(end + 20) != fileSize) {
+  if (rejectedTrailer) {
     LOG_ERR("ZIP", "Invalid or unsupported central-directory trailer");
-    return false;
+  } else {
+    LOG_ERR("ZIP", "EOCD signature not found in zip file");
   }
-  zipDetails.centralDirOffset = offset;
-  zipDetails.centralDirEnd = offset + length;
-  zipDetails.totalEntries = entries;
-  zipDetails.isSet = true;
-  return true;
+  return false;
 }
 
 bool ZipFile::open() {
