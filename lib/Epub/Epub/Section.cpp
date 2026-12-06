@@ -94,7 +94,8 @@ namespace {
 // v79: Keep closing punctuation attached after explicit hyphens and em dashes.
 // v80: Small caps measure with a smaller font size when one exists.
 // Fork v81: upstream v80 plus pagebreak-marker handling; invalidate fork v78.
-constexpr uint8_t SECTION_FILE_VERSION = 81;
+// Fork v82: images fit inside CSS width+height boxes and resolve vh, vw and auto.
+constexpr uint8_t SECTION_FILE_VERSION = 82;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
