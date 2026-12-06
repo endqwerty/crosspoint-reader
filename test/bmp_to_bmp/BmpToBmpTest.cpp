@@ -210,6 +210,35 @@ TEST_F(BmpToBmpTest, BitmapDetectsNativeAndNonNativePalettes) {
   EXPECT_FALSE(parse(bmp24));
 }
 
+TEST_F(BmpToBmpTest, ReparsingDropsTheDitherersOfThePreviousFile) {
+  auto load = [&](const std::vector<uint8_t>& bmp) {
+    file.close();
+    {
+      std::ofstream out(path, std::ios::binary);
+      out.write(reinterpret_cast<const char*>(bmp.data()), bmp.size());
+    }
+    ASSERT_TRUE(file.open(path.c_str(), "rb"));
+  };
+
+  load(splitBmp(8, 4, false, false));
+  Bitmap bitmap(file, true);
+  ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
+
+  constexpr int kWidth = 256;
+  load(splitBmp(kWidth, 4, true, true, true));
+  ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
+  ASSERT_TRUE(bitmap.hasNativePalette());
+
+  std::vector<uint8_t> row(bitmap.getRowBytes());
+  std::vector<uint8_t> packed(kWidth / 4);
+  ASSERT_EQ(bitmap.readNextRow(packed.data(), row.data()), BmpReaderError::Ok);
+  for (int x = 0; x < kWidth; ++x) {
+    const int got = (packed[x / 4] >> (6 - 2 * (x % 4))) & 3;
+    EXPECT_EQ(got, x < kWidth / 2 ? 0 : 3) << "x=" << x;
+  }
+  file.close();
+}
+
 TEST_F(BmpToBmpTest, NonNativeFourBitStillDithersWithLegacyThresholds) {
   std::vector<uint8_t> shades16(16);
   for (int i = 0; i < 16; ++i) shades16[i] = static_cast<uint8_t>(i * 17);
