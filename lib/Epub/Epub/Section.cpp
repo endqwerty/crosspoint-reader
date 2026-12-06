@@ -97,7 +97,8 @@ namespace {
 // v81: Support final shaping of Arabic ae (U+06D5)
 // Fork v82: upstream v81 plus pagebreak-marker handling; invalidate fork v81.
 // Fork v83: images fit inside CSS width+height boxes and resolve vh, vw and auto.
-constexpr uint8_t SECTION_FILE_VERSION = 83;
+// Fork v84: ordered lists honor the start attribute.
+constexpr uint8_t SECTION_FILE_VERSION = 84;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

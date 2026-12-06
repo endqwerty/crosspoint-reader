@@ -91,6 +91,13 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 84 (fork)
+
+The byte layout is unchanged from version 83. Ordered lists (`<ol>`) honor the
+HTML `start` attribute instead of always numbering from 1. List markers are
+stored in the cached text blocks, so version 84 rebuilds completed and partial
+sections. The partial-section sentinel is 198.
+
 ### Version 83 (fork)
 
 The byte layout is unchanged from version 82. An EPUB image with both a CSS
