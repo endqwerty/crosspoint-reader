@@ -92,7 +92,8 @@ namespace {
 // v77: Book-embedded @font-face fonts (publisherFonts joins the header).
 // Fork v78: upstream v77 plus pagebreak-marker handling; invalidate fork v77.
 // Fork v79: images fit inside CSS width+height boxes and resolve vh, vw and auto.
-constexpr uint8_t SECTION_FILE_VERSION = 79;
+// Fork v80: ordered lists honor the HTML start attribute.
+constexpr uint8_t SECTION_FILE_VERSION = 80;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

@@ -102,6 +102,13 @@ cache for that load. No version field: the file has one layout.
 
 ## `section.bin`
 
+### Version 80 (fork)
+
+The byte layout is unchanged from version 79. Ordered lists (`<ol>`) honor the
+HTML `start` attribute instead of always numbering from 1. List markers are
+stored in the cached text blocks, so version 80 rebuilds completed and partial
+sections. The partial-section sentinel is 202.
+
 ### Version 79 (fork)
 
 The byte layout is unchanged from version 78. An EPUB image with both a CSS
