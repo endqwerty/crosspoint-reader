@@ -15,6 +15,7 @@ only when code was actually adapted.
 | Feature | Here | Notes |
 | --- | --- | --- |
 | Auto page turn in seconds | `AutoTurnIntervals.h`, reader menu and More panel | 5 to 120 s instead of 1/3/6/12 pages per minute. CrossInk also remembers the interval per book and has a stepper dialog; this keeps the existing popup. |
+| EPUB image sizing | `CssParser`, `CssStyle.h`, `ChapterHtmlSlimParser` image layout | From `2e9d3ba9d` (CrossInk #996, itself inspired by matcha-reader PR 206) and the CSS and image-sizing parts of `dbfaf99ee`, by Julia Nguyen <julia@uxj.io> (`Co-Authored-By`). Image `width`/`height` accept `vh`, `vw` and an `auto` that overrides an earlier rule; with both set, the image fits inside that box with its proportions kept, where CSS would stretch it. Section cache 79, CSS cache 21. CrossInk's Cppcheck and storage-migration changes were not taken. |
 | Stable page numbers | `lib/Epub/Epub/ReferencePages.h`, status bar, Go to Page | CrossInk needs pre-processed EPUBs (`META-INF/crossink/optimizer-v1.json`); this derives pages from the uncompressed spine bytes already in `book.bin`, so it works on any book. See [fork-reader.md](fork-reader.md). |
 
 ## Already in upstream or this fork
