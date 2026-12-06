@@ -101,7 +101,8 @@ namespace {
 // v86: Headings follow the font weight of the book's CSS.
 // Fork v87: upstream v86 plus pagebreak-marker handling.
 // Fork v88: images fit inside CSS width+height boxes and resolve vh, vw and auto.
-constexpr uint8_t SECTION_FILE_VERSION = 88;
+// Fork v89: ordered lists honor the start attribute.
+constexpr uint8_t SECTION_FILE_VERSION = 89;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
