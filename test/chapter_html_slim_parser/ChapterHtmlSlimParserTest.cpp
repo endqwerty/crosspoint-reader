@@ -217,6 +217,94 @@ TEST_F(ChapterHtmlSlimParserTest, StreamsGifDimensionsWithoutExtractingPayload) 
   EXPECT_FALSE(std::filesystem::exists(imagePath));
 }
 
+// Lays out one <img> from a GIF header of the given size on the 480x800 stub screen.
+class ChapterImageSizingTest : public ChapterHtmlSlimParserTest {
+ protected:
+  ScopedTempDir imageDir;
+
+  void useImage(const uint16_t width, const uint16_t height) {
+    parser.epub = std::make_shared<Epub>();
+    parser.epub->imageBytes = {'G',
+                               'I',
+                               'F',
+                               '8',
+                               '9',
+                               'a',
+                               static_cast<uint8_t>(width & 0xFF),
+                               static_cast<uint8_t>(width >> 8),
+                               static_cast<uint8_t>(height & 0xFF),
+                               static_cast<uint8_t>(height >> 8)};
+    parser.imageRendering = 0;
+    parser.imageBasePath = (imageDir.path() / "image-").string();
+    Epub::enableGifProbeForTest = true;
+    parser.beginParse();
+    ChapterHtmlSlimParser::startElement(&parser, "body", nullptr);
+  }
+
+  void loadStylesheet(const std::string& css) {
+    const auto path = imageDir.path() / "style.css";
+    {
+      HalFile output;
+      ASSERT_TRUE(output.open(path.c_str(), "wb"));
+      ASSERT_EQ(output.write(css.data(), css.size()), css.size());
+    }
+    HalFile input;
+    ASSERT_TRUE(input.open(path.c_str(), "rb"));
+    ASSERT_EQ(cssParser.loadFromStream(input), CssParser::ParseResult::Complete);
+  }
+
+  void addImage(const char* style) {
+    const XML_Char* withStyle[] = {"src", "art.gif", "style", style, nullptr};
+    const XML_Char* plain[] = {"src", "art.gif", nullptr};
+    ChapterHtmlSlimParser::startElement(&parser, "img", style ? withStyle : plain);
+  }
+
+  void expectImageSize(const int width, const int height) {
+    ASSERT_NE(parser.currentPage, nullptr);
+    ASSERT_EQ(parser.currentPage->elements.size(), 1u);
+    ASSERT_EQ(parser.currentPage->elements.front()->getTag(), TAG_PageImage);
+    const auto& image = static_cast<const PageImage&>(*parser.currentPage->elements.front()).getImageBlock();
+    EXPECT_EQ(image.getWidth(), width);
+    EXPECT_EQ(image.getHeight(), height);
+  }
+};
+
+TEST_F(ChapterImageSizingTest, BothCssDimensionsFitPortraitArtworkInsideTheBox) {
+  useImage(440, 880);
+  addImage("width: 80%; height: 70%");
+  expectImageSize(280, 560);
+}
+
+TEST_F(ChapterImageSizingTest, BothCssDimensionsFromStylesheetAndInlineFitLandscapeArtwork) {
+  useImage(537, 440);
+  loadStylesheet("img { height: 100%; }");
+  addImage("width:70%");
+  expectImageSize(336, 275);
+}
+
+TEST_F(ChapterImageSizingTest, ViewportHeightSizesCoverAndKeepsProportions) {
+  useImage(522, 800);
+  addImage("height: 100vh; width: auto");
+  expectImageSize(480, 736);
+}
+
+TEST_F(ChapterImageSizingTest, ViewportWidthSizesImage) {
+  useImage(400, 200);
+  addImage("width: 50vw");
+  expectImageSize(240, 120);
+}
+
+TEST_F(ChapterImageSizingTest, AutoWidthReplacesEarlierFullWidth) {
+  useImage(357, 552);
+  loadStylesheet(".picture img { width: 100%; } .chapter-art img { height: 90vh; width: auto; }");
+  const XML_Char* chapter[] = {"class", "chapter-art", nullptr};
+  const XML_Char* picture[] = {"class", "picture", nullptr};
+  ChapterHtmlSlimParser::startElement(&parser, "div", chapter);
+  ChapterHtmlSlimParser::startElement(&parser, "div", picture);
+  addImage(nullptr);
+  expectImageSize(466, 720);
+}
+
 TEST_F(ChapterHtmlSlimParserTest, AbandonedLayoutStopsExtractingLines) {
   ParsedText text;
   for (int i = 0; i < 100; ++i) text.addWord("word", EpdFontFamily::REGULAR);
