@@ -37,8 +37,10 @@ code, upstream and these rules.
   `check` for any source, test or build change (docs-only: reviewed diff and
   `git diff --check`); `pr`; `release` last, after the work is delivered or preserved.
 - **Checks:** GitHub Actions is off; local checks decide build readiness. The only
-  device is the Xteink X4 Pro (`x4pro-gh_release`); check other boards only for a
-  concrete upstream-compatibility risk. The user takes no manual device
+  device is the Xteink X4 Pro (`x4pro-gh_release`), an ESP32-S3 with 8 MB of
+  PSRAM, not the ESP32-C3 that `AGENTS.md` names as the resource baseline: a
+  fix that only matters without PSRAM does not change this device. Check other
+  boards only for a concrete upstream-compatibility risk. The user takes no manual device
   measurements: do not ask for or wait on them; report device checks as unverified,
   never validated. An official-project PR is the exception
   ([upstream-prs](fork/upstream-prs.md#device-testing-and-fork-rules)).
