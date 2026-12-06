@@ -50,6 +50,7 @@
 #include "MappedInputManager.h"
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
+#include "QueuedTurns.h"
 #include "ReaderActivity.h"
 #include "ReaderFontSizes.h"
 #include "ReaderGrayscalePlan.h"
@@ -1199,23 +1200,46 @@ void EpubReaderActivity::loop() {
       return;
     }
 
-    if (!section) {
-      pendingManualTurn = 0;
+    if (!section && pendingManualTurn == 0) {
       requestUpdate();
       return;
     }
-    // Keep the latest direction, including input arriving as the guard expires.
-    pendingManualTurn = prevTriggered ? -1 : 1;
+    // Count presses, including one arriving as the guard expires. While a chapter loads they
+    // adjust the turns carried over from the previous one.
+    pendingManualTurn = queueTurn(pendingManualTurn, !prevTriggered);
     pendingManualTurnTouch = touch.prev || touch.next;
   }
 
   if (pendingManualTurn == 0 || turnGuardActive) return;
+  if (!section) {
+    if (!queuedTurnsAwaitSection(millis() - lastPageTurnTime)) pendingManualTurn = 0;
+    return;
+  }
+  RenderLock lock(RenderLock::Mode::Try);
+  // The render task can drop the section between the check above and the lock.
+  if (!lock.ownsLock() || !section) return;
+  // The queued turns land in one refresh on the final page. A run pauses at a chapter edge
+  // until the next chapter has loaded.
   const bool forward = pendingManualTurn > 0;
-  pendingManualTurn = 0;
+  int queued = forward ? pendingManualTurn : -pendingManualTurn;
+  int held = 0;
+  if (forward) {
+    const auto turns = splitQueuedForwardTurns(queued, section->isBuilding(), section->currentPage, section->pageCount);
+    queued = turns.now;
+    held = turns.held;
+  }
+  bool changed = false;
+  while (queued > 0 && section && !isAtEndOfBook() && pageTurnLocked(forward)) {
+    changed = true;
+    --queued;
+  }
+  // A backward crossing finds the previous chapter's last page in a background build, which
+  // waits while turns are queued, so the run stops there.
+  const int carried = (isAtEndOfBook() || hasPendingSectionJump()) ? 0 : queuedTurnsToCarry(queued, held, !section);
+  pendingManualTurn = static_cast<int8_t>(forward ? carried : -carried);
   const bool fromTouch = pendingManualTurnTouch;
   pendingManualTurnTouch = false;
-  if (!section) return;
-  const bool changed = pageTurn(forward);
+  lock.unlock();
   notePageTurn(forward, changed);
   if (changed && fromTouch) haptic_feedback::touchAction();
   if (changed) requestUpdate();
@@ -1703,6 +1727,10 @@ void EpubReaderActivity::toggleAutoPageTurn(const uint8_t selectedPageTurnOption
 
 bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
   RenderLock lock;
+  return pageTurnLocked(isForwardTurn);
+}
+
+bool EpubReaderActivity::pageTurnLocked(bool isForwardTurn) {
   if (!section) return false;
   // A "Bluetooth failed" note has been read: the page this turn paints shows the title again.
   bleturner::acknowledgeLinkNote();
