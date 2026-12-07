@@ -423,6 +423,7 @@ struct EpubReaderActivity {
   void clearDeferredReposition();
   void clearPendingNavigation();
   bool pageTurn(bool);
+  bool pageTurnLocked(bool);
   bool skipPages(int);
   bool isAtEndOfBook() const;
   void onReturnFromEndOfBook();
