@@ -1223,26 +1223,50 @@ void EpubReaderActivity::loop() {
       return;
     }
 
-    if (!section) {
-      pendingManualTurn = 0;
+    if (!section && pendingManualTurn == 0) {
       requestUpdate();
       return;
     }
-    // Keep the latest direction, including input arriving as the guard expires.
-    pendingManualTurn = prevTriggered ? -1 : 1;
+    // Count presses, including one arriving as the guard expires. While a chapter loads they
+    // adjust the turns carried over from the previous one.
+    pendingManualTurn = queueTurn(pendingManualTurn, !prevTriggered);
     pendingManualTurnTouch = touch.prev || touch.next;
   }
 
   if (pendingManualTurn == 0 || turnGuardActive) return;
+  if (!section) {
+    if (!queuedTurnsAwaitSection(millis() - lastPageTurnTime)) pendingManualTurn = 0;
+    return;
+  }
+  RenderLock lock(RenderLock::Mode::Try);
+  // The render task can drop the section between the check above and the lock.
+  if (!lock.ownsLock() || !section) return;
+  // The queued turns land in one refresh on the final page. A run pauses at a chapter edge
+  // until the next chapter has loaded.
   const bool forward = pendingManualTurn > 0;
-  pendingManualTurn = 0;
+  int queued = forward ? pendingManualTurn : -pendingManualTurn;
+  int held = 0;
+  if (forward) {
+    const auto turns = splitQueuedForwardTurns(queued, section->isBuilding(), section->currentPage, section->pageCount);
+    queued = turns.now;
+    held = turns.held;
+  }
+  bool changed = false;
+  while (queued > 0 && section && !isAtEndOfBook() && pageTurnLocked(forward)) {
+    changed = true;
+    --queued;
+  }
+  // A backward crossing finds the previous chapter's last page in a background build, which
+  // waits while turns are queued, so the run stops there.
+  const int carried = (isAtEndOfBook() || hasPendingSectionJump()) ? 0 : queuedTurnsToCarry(queued, held, !section);
+  pendingManualTurn = static_cast<int8_t>(forward ? carried : -carried);
   const bool fromTouch = pendingManualTurnTouch;
   pendingManualTurnTouch = false;
-  if (!section) return;
-  const bool changed = pageTurn(forward);
+  lock.unlock();
   notePageTurn(forward, changed);
   if (changed && fromTouch) haptic_feedback::touchAction();
-  if (changed) requestUpdate();
+  // loop() draws the end menu itself when no end-of-book plugin takes the book.
+  if (changed && !(isAtEndOfBook() && pluginevents::anyEndOfBookReplacer())) requestUpdate();
 }
 
 void EpubReaderActivity::jumpToPercent(int percent) {
@@ -1959,6 +1983,7 @@ void EpubReaderActivity::onEndOfBookReplaced() {
   // case the reader is suspended/destroyed behind the app before the loop runs;
   // the latch then keeps the loop from undoing it.
   bookFinished = true;
+  automaticPageTurnActive = false;  // or the timer would reopen the app after it closes
   if (!epub) return;
   if (SETTINGS.removeReadBooksFromRecents && !recentsEntryRemoved) {
     recentsEntryRemoved = RECENT_BOOKS.removeByPath(epub->getPath());
@@ -4099,6 +4124,8 @@ ScreenshotInfo EpubReaderActivity::getScreenshotInfo() const {
     }
   }
   if (isAtEndOfBook()) info.endProgressPercent = 100;
+  // An end-of-book plugin took over and the section is gone, but the book is still finished.
+  if (bookFinished && !section) info.progressPercent = info.endProgressPercent = 100;
   return info;
 }
 

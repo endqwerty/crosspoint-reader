@@ -35,6 +35,7 @@ crosspoint_extract_functions(deferred_methods ${READER_SOURCE}
   "void EpubReaderActivity::clearPendingNavigation(")
 crosspoint_extract_functions(page_navigation ${READER_SOURCE}
   "bool EpubReaderActivity::pageTurn("
+  "bool EpubReaderActivity::pageTurnLocked("
   "bool EpubReaderActivity::skipPages(")
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ReaderIncrementalProduction.cpp
   "#include \"ReaderIncrementalFixture.h\"\n${build_methods}\n${deferred_methods}\n${page_navigation}\n${render_path}\n}\n")
