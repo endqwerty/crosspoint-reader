@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../reader_ble_stub/ReaderBleStub.h"
+#include "src/activities/reader/QueuedTurns.h"
 
 namespace haptic_feedback {
 inline int taps = 0;
@@ -57,12 +58,27 @@ inline auto detectPageTurn(const MappedInputManager& input) {
 
 class RenderLock {
  public:
+  enum class Mode { Blocking, Try };
   static inline bool busy = false;
+  static inline int held = 0;
+  // The firmware mutex is not recursive: a second acquisition by the holder deadlocks.
+  static inline int nestedAcquires = 0;
   static bool peek() { return busy; }
-  RenderLock() = default;
+  explicit RenderLock(Mode mode = Mode::Blocking) : owned(mode == Mode::Blocking || !busy) {
+    if (held > 0) ++nestedAcquires;
+    if (owned) ++held;
+  }
   template <typename T>
-  explicit RenderLock(T&) {}
-  ~RenderLock() {}
+  explicit RenderLock(T&) : RenderLock() {}
+  ~RenderLock() { unlock(); }
+  bool ownsLock() const { return owned; }
+  void unlock() {
+    if (owned) --held;
+    owned = false;
+  }
+
+ private:
+  bool owned;
 };
 
 class ReaderActivity {
@@ -92,7 +108,10 @@ class ReaderActivity {
     bool operator==(const TurnNote&) const = default;
   };
   std::vector<TurnNote> turnNotes;
-  void notePageTurn(bool forward, bool succeeded) { turnNotes.push_back({forward, succeeded}); }
+  void notePageTurn(bool forward, bool succeeded) {
+    RenderLock lock(*this);
+    turnNotes.push_back({forward, succeeded});
+  }
   void clearEndOfBookOptionsIfNeeded() {}
   bool handleEndOfBookMenu() { return menuConsumesInput; }
   bool handleFormatInput() { return formatConsumesInput; }
@@ -137,7 +156,7 @@ class EpubReaderActivity : public ReaderActivity {
   bool pendingLastPageJump = false;
   bool pendingPercentJump = false;
   bool pendingBuildError = false;
-  int pendingManualTurn = 0;
+  int8_t pendingManualTurn = 0;
   bool pendingManualTurnTouch = false;
   unsigned long lastPageTurnTime = 0;
   unsigned long pageTurnDuration = 500;
@@ -150,6 +169,7 @@ class EpubReaderActivity : public ReaderActivity {
   void idlePrewarmTick() {}
 
   bool pageTurn(bool forward) override;
+  bool pageTurnLocked(bool forward);
   bool skipPages(int amount) override;
   bool isAtEndOfBook() const;
   void clearDeferredReposition() { ++deferredClears; }
