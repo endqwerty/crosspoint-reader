@@ -9,10 +9,12 @@ crosspoint_extract_functions(xtc_navigation ${REPO_ROOT}/src/activities/reader/X
   "void XtcReaderActivity::onReturnFromEndOfBook(")
 crosspoint_extract_functions(epub_navigation ${REPO_ROOT}/src/activities/reader/EpubReaderActivity.cpp
   "bool EpubReaderActivity::pageTurn("
+  "bool EpubReaderActivity::pageTurnLocked("
   "bool EpubReaderActivity::skipPages(")
 crosspoint_extract_functions(epub_end_of_book ${REPO_ROOT}/src/activities/reader/EpubReaderActivity.cpp
   "bool EpubReaderActivity::isAtEndOfBook() const"
-  "void EpubReaderActivity::onReturnFromEndOfBook(")
+  "void EpubReaderActivity::onReturnFromEndOfBook("
+  "ScreenshotInfo EpubReaderActivity::getScreenshotInfo() const")
 crosspoint_extract_between(epub_automatic_wait ${REPO_ROOT}/src/activities/reader/EpubReaderActivity.cpp
   "    if (hasPendingSectionJump() || pendingBuildError) {"
   "    if (RenderLock::peek())")
