@@ -346,9 +346,10 @@ saved progress. A successfully read zero remains a valid chapter-start position.
   rendering owns it or heap is short.
 - The lock is not recursive. The fork's `onReturnFromEndOfBook()` takes it, so
   `pageTurnLocked()` does not call upstream's `handleEndOfBookReached()` on the
-  last page turn. When a plugin replaces the end-of-book screen, the turn
-  requests no redraw and the next `loop()` hands over. If the plugin's filter
-  skips the book, `loop()` requests the end-of-book menu instead.
+  last page turn. When a plugin replaces the end-of-book screen, the turn (or a
+  queued run ending there) requests no redraw and the next `loop()` hands over.
+  If the plugin's filter skips the book, `loop()` requests the end-of-book menu
+  instead.
 - Main loop (`src/main.cpp`): it tries the lock once before asking whether
   pagination has work. If rendering owns it, the loop sleeps 10 ms without
   reading section state or changing power mode, so contention is not treated as
