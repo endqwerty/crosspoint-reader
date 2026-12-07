@@ -1,13 +1,19 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <tuple>
 #include <vector>
 
 #include "../reader_ble_stub/ReaderBleStub.h"
+#include "src/activities/reader/ChapterPosition.h"
+#include "src/activities/reader/QueuedTurns.h"
+#include "src/util/ScreenshotInfo.h"
 
 namespace pluginevents {
 inline bool endOfBookReplacer = false;
@@ -62,12 +68,27 @@ inline auto detectPageTurn(const MappedInputManager& input) {
 
 class RenderLock {
  public:
+  enum class Mode { Blocking, Try };
   static inline bool busy = false;
+  static inline int held = 0;
+  // The firmware mutex is not recursive: a second acquisition by the holder deadlocks.
+  static inline int nestedAcquires = 0;
   static bool peek() { return busy; }
-  RenderLock() = default;
+  explicit RenderLock(Mode mode = Mode::Blocking) : owned(mode == Mode::Blocking || !busy) {
+    if (held > 0) ++nestedAcquires;
+    if (owned) ++held;
+  }
   template <typename T>
-  explicit RenderLock(T&) {}
-  ~RenderLock() {}
+  explicit RenderLock(T&) : RenderLock() {}
+  ~RenderLock() { unlock(); }
+  bool ownsLock() const { return owned; }
+  void unlock() {
+    if (owned) --held;
+    owned = false;
+  }
+
+ private:
+  bool owned;
 };
 
 class ReaderActivity {
@@ -97,7 +118,10 @@ class ReaderActivity {
     bool operator==(const TurnNote&) const = default;
   };
   std::vector<TurnNote> turnNotes;
-  void notePageTurn(bool forward, bool succeeded) { turnNotes.push_back({forward, succeeded}); }
+  void notePageTurn(bool forward, bool succeeded) {
+    RenderLock lock(*this);
+    turnNotes.push_back({forward, succeeded});
+  }
   void clearEndOfBookOptionsIfNeeded() {}
   bool handleEndOfBookReached() {
     RenderLock lock(*this);
@@ -131,10 +155,14 @@ struct NavigationSection {
   int pageCount = 12;
   bool building = false;
   bool isBuilding() const { return building; }
+  bool isPartial() const { return false; }
 };
 struct NavigationEpub {
   int spineCount = 3;
   int getSpineItemsCount() const { return spineCount; }
+  std::string getTitle() const { return "Book"; }
+  size_t getBookSize() const { return 1000; }
+  float calculateProgress(int spine, float fraction) const { return (spine + fraction) / spineCount; }
 };
 class EpubReaderActivity : public ReaderActivity {
  public:
@@ -146,8 +174,15 @@ class EpubReaderActivity : public ReaderActivity {
   bool pendingLastPageJump = false;
   bool pendingPercentJump = false;
   bool bookFinished = false;
+  ScreenshotInfo getScreenshotInfo() const;
+  ChapterPosition chapterPosition() const {
+    return section ? ChapterPosition{section->currentPage, section->pageCount} : ChapterPosition{nextPageNumber, 0};
+  }
+  int bookPercentFor(const ChapterPosition& position) const {
+    return static_cast<int>(epub->calculateProgress(currentSpineIndex, position.chapterFraction()) * 100.0f);
+  }
   bool pendingBuildError = false;
-  int pendingManualTurn = 0;
+  int8_t pendingManualTurn = 0;
   bool pendingManualTurnTouch = false;
   int8_t pendingTurnDirection = 0;
   unsigned long lastPageTurnTime = 0;
@@ -161,6 +196,7 @@ class EpubReaderActivity : public ReaderActivity {
   void idlePrewarmTick() {}
 
   bool pageTurn(bool forward) override;
+  bool pageTurnLocked(bool forward);
   bool skipPages(int amount) override;
   bool isAtEndOfBook() const;
   void clearDeferredReposition() { ++deferredClears; }
