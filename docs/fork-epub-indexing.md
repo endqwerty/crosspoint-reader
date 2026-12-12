@@ -18,6 +18,12 @@ edition copied over the old file), gets a new cache and is indexed again. The
 reading position in the old cache's `progress.bin` does not carry over, and the
 old directory stays until **Delete Book Cache** or a cache cleanup removes it.
 Bookmarks and Library reading state live outside the cache and are not touched.
+A cache from firmware before upstream `#4766` (named `epub_<hash>`) is renamed to
+the new name the first time the book's own cache path is looked up, so its reading
+position survives the upgrade (adapted from upstream `#4789`). A lookup for a move
+or rename target, whose identity comes from another file, never renames: an old
+folder at the target belongs to an earlier book. A Calibre relink therefore does
+not carry an old-style cache; the book is indexed again.
 
 ## Load orchestration (`Epub::load`)
 
