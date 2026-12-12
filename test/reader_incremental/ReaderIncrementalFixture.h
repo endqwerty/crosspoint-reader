@@ -69,9 +69,15 @@ struct HalMemory {
   };
   static HeapStats getDefaultHeap() { return {ESP.getFreeHeap(), ESP.getMaxAllocHeap()}; }
 };
-// idlePrewarmTick() holds a power lock while it renders.
+// idlePrewarmTick() and backgroundBuildTick() hold a power lock while they work.
 struct HalPowerManager {
-  struct Lock {};
+  struct Lock {
+    static inline int held = 0;
+    Lock() { ++held; }
+    ~Lock() { --held; }
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+  };
 };
 struct RenderLock {
   static inline bool busy = false;
@@ -169,6 +175,7 @@ struct IncrementalStorage {
   int stateReads = 0;
   int chunks = 0;
   int pagesBuilt = 0;
+  int chunksAtFullClock = 0;
   int largestChunk = 0;
   int pageReads = 0;
   int lastPageRead = -1;
@@ -244,6 +251,7 @@ struct Section {
   bool buildSomeMore(int budget, bool (*)() = nullptr) {
     if (loanOnBuild) ++renderer.loans;
     ++storage.chunks;
+    if (HalPowerManager::Lock::held > 0) ++storage.chunksAtFullClock;
     storage.largestChunk = std::max(storage.largestChunk, budget);
     if (storage.chunkFails) {
       building = false;
