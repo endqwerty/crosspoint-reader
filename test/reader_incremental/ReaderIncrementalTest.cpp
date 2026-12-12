@@ -28,6 +28,15 @@ class ReaderIncrementalTest : public testing::TestWithParam<bool> {
   }
 };
 
+TEST_P(ReaderIncrementalTest, BackgroundBuildRunsAtFullClock) {
+  setJump();
+  reader.renderBook();
+  reader.idleTick();
+  ASSERT_EQ(reader.storage.chunks, 1);
+  EXPECT_EQ(reader.storage.chunksAtFullClock, 1);
+  EXPECT_EQ(HalPowerManager::Lock::held, 0);
+}
+
 TEST_P(ReaderIncrementalTest, UncachedJumpDefersAllPaginationAndProgressUntilTargetCommits) {
   setJump();
   reader.renderBook();
