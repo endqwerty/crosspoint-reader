@@ -10,6 +10,8 @@ OFFICIAL_REPO="crosspoint-reader/crosspoint-reader"
 OFFICIAL_REMOTE="official"
 BASE_BRANCH="develop"
 SDK_PATH="freeink-sdk"
+# .gitmodules gives worktrees the HTTPS URL, which has no push credentials.
+SDK_PUSH_URL="git@github.com:endqwerty/freeink-sdk.git"
 # Local toolchain and build area (docs/fork/builds.md).
 BUILD_ROOT="${CROSSPOINT_BUILD_ROOT:-$HOME/.local/share/crosspoint-build}"
 TOOL_BIN="${CROSSPOINT_TOOL_BIN:-$BUILD_ROOT/venv/bin}"
@@ -166,6 +168,7 @@ prepare_sdk() {
   else
     git -C "$top" submodule update --init "$SDK_PATH"
   fi
+  git -C "$top/$SDK_PATH" remote set-url --push origin "$SDK_PUSH_URL"
 }
 
 # Envs with custom_sdkconfig rebuild the Arduino IDF libraries through a nested
