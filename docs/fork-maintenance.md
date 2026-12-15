@@ -350,6 +350,13 @@ subsequent imports carry their validation in the task issue and pull request.
   render task clears it, and a pending chapter jump keeps building while
   Auto Turn is on. Drop the fork's copy when upstream merges it, keeping
   whichever of these upstream lacks.
+- `#4822` (2026-12-15, unreviewed upstream, head `1bd3e27b`): JPEG bilinear
+  upscaling takes its unclamped column range from the sampler's own inverse
+  scale, so it no longer reads one byte before the decoded block. Imported
+  unchanged. Drop the fork's copy when upstream merges it; if upstream
+  revises it first, take upstream's version. Decoded-image `.pxc` files have
+  no version field, so no cache bump applies; a stale file differs only in
+  edge pixels.
 
 Earlier imports: at the 2026-11-27 sync, `#4603` merged upstream
 (`fb72db961`). The fork keeps its own copy because its builder replaces
