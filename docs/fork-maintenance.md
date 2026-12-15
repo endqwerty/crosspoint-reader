@@ -343,7 +343,13 @@ subsequent imports carry their validation in the task issue and pull request.
 
 ### Imported before upstream merged them
 
-None at the 2026-12-16 sync.
+- `#4822` (2026-12-15, unreviewed upstream, head `1bd3e27b`): JPEG bilinear
+  upscaling takes its unclamped column range from the sampler's own inverse
+  scale, so it no longer reads one byte before the decoded block. Imported
+  unchanged. Drop the fork's copy when upstream merges it; if upstream
+  revises it first, take upstream's version. Decoded-image `.pxc` files have
+  no version field, so no cache bump applies; a stale file differs only in
+  edge pixels.
 
 Earlier imports: at the 2026-12-16 sync, `#4636` merged upstream
 (`194689295`) with a plain `preventAutoSleep()` hook. The fork keeps three
