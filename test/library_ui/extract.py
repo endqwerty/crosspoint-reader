@@ -8,7 +8,7 @@ from extract_functions import extract  # noqa: E402
 
 source = pathlib.Path(sys.argv[1]).read_text()
 out = pathlib.Path(sys.argv[2])
-methods = '''onEnter onExit swallowHeldReleases selectedEntry showingRecents openSelectedBook activateIndex
+methods = '''onEnter onExit swallowHeldReleases selectedEntry showingRecents recentBookCount recentBookAt openSelectedBook activateIndex
 onRowLongPress promptRemoveRecentBook openSearch stepTab onTabAction selectTab toggleSortDirection tabCount activeTab
 headerTitle totalBookRowCount bookRowCount browsesGroups listCount rowFor groupable titleInitialFor buildGroupStarts groupForBook collapseGroups expandGroup
 restoreExpandedList applyFilter refilterAfterBookChange filterBooks rowTextFor authorFor handleBackAction backActionTrampoline handleCustomInput handleButtons navigateButtons buildRows formatInitialHeading authorHeadingFor formatAuthorHeading
