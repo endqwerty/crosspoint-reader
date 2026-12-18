@@ -16,7 +16,9 @@ The byte layouts of `library.idx` (CLX1) and the book-state records are defined 
 - Four tabs: **Recent** (reading history), **Added**, **Title**, and a last tab that
   is **Author** or **Series** (`SETTINGS.libraryGroupBySeries`). Recent entries whose
   files have disappeared are pruned on entry, after the refresh, so renamed books
-  are relinked first.
+  are relinked first. Recent hides store entries the Library would not list, such
+  as `crash_report.txt` at the card root (upstream `#4471`). Home still keeps the
+  current book on its first card even when the Library does not list it.
 - Library Options opens from the header icon or by holding Confirm while the tab
   strip has focus ("Hold: Options"): Grouping (Title, Author, Series, Added, Recent),
   Filter (All, Favorites, Unread, Reading, Finished), Reverse sort, Refresh library.

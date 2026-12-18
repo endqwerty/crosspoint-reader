@@ -148,6 +148,26 @@ TEST_F(LibraryUiTest, RecentTabClearsShelfFilterAndQuery) {
   EXPECT_TRUE(ui.query.empty());
   EXPECT_FALSE(ui.filtered);
 }
+TEST_F(LibraryUiTest, RecentTabHidesFirmwareTextFilesLikeTheLibrary) {
+  LibraryListActivity ui;
+  populate(ui);
+  RECENT_BOOKS.books = {{"/crash_report.txt", "crash_report", ""},
+                        {"/a.epub", "A", "Ann"},
+                        {"/My Clippings.txt", "My Clippings", ""},
+                        {"/notes/crash_report.txt", "Nested", ""}};
+  ui.selectTab(RECENT_TAB, false);
+  ASSERT_EQ(ui.totalBookRowCount(), 2);
+  std::string title, author, path;
+  ASSERT_TRUE(ui.rowTextFor(0, title, author));
+  EXPECT_EQ(title, "A");
+  ASSERT_TRUE(ui.resolveBook(1, path, title));
+  EXPECT_EQ(path, "/notes/crash_report.txt");
+  EXPECT_FALSE(ui.resolveBook(2, path, title));
+  ui.activeNav().reset(2);
+  ui.openSelectedBook();
+  EXPECT_EQ(ui.selectedPath, "/notes/crash_report.txt");
+}
+
 TEST_F(LibraryUiTest, VisibleBookUsesOneCombinedMetadataRequest) {
   LibraryListActivity ui;
   populate(ui);
