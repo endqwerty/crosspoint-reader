@@ -357,6 +357,11 @@ subsequent imports carry their validation in the task issue and pull request.
   `readStringUntil('\n')`. Imported unchanged; the author measured it on an
   X4 Pro. Drop the fork's copy when upstream merges it.
 
+- `#4860` (2026-12-18, open upstream, head `4127899b`): with the short
+  Power press set to Create Clipping or Footnotes, a press on the
+  end-of-book menu no longer opens the clipping selector or footnote list
+  over it. Imported unchanged. Drop the fork's copy when upstream merges it.
+
 Earlier imports: at the 2026-12-16 sync, `#4636` merged upstream
 (`194689295`) with a plain `preventAutoSleep()` hook. The fork keeps three
 additions on top: the open toolbar menu, which pauses Auto Turn, no longer
