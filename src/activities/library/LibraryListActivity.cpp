@@ -200,13 +200,31 @@ int LibraryListActivity::selectedEntry() const {
 
 bool LibraryListActivity::showingRecents() const { return activeTabIndex == RECENT_TAB; }
 
+int LibraryListActivity::recentBookCount() const {
+  int count = 0;
+  for (const auto& book : RECENT_BOOKS.getBooks()) {
+    if (library::isLibraryBookFile(book.path)) count++;
+  }
+  return count;
+}
+
+const RecentBook* LibraryListActivity::recentBookAt(const int entry) const {
+  if (entry < 0) return nullptr;
+  int visible = 0;
+  for (const auto& book : RECENT_BOOKS.getBooks()) {
+    if (!library::isLibraryBookFile(book.path)) continue;
+    if (visible++ == entry) return &book;
+  }
+  return nullptr;
+}
+
 void LibraryListActivity::openSelectedBook() {
   if (selectedEntry() >= bookRowCount()) return;
   std::string path;
   if (showingRecents()) {
-    const auto& books = RECENT_BOOKS.getBooks();
-    if (selectedEntry() >= static_cast<int>(books.size())) return;
-    path = books[static_cast<size_t>(selectedEntry())].path;
+    const RecentBook* book = recentBookAt(selectedEntry());
+    if (!book) return;
+    path = book->path;
   } else {
     if (!index.isOpen()) return;
     const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(rowFor(selectedEntry())));
@@ -363,7 +381,7 @@ fui::TabIndicator LibraryListActivity::tabIndicator(const int index) const {
 }
 
 int LibraryListActivity::totalBookRowCount() const {
-  if (showingRecents()) return static_cast<int>(RECENT_BOOKS.getBooks().size());
+  if (showingRecents()) return recentBookCount();
   return hasFilter() ? static_cast<int>(filteredCount) : static_cast<int>(index.bookCount());
 }
 
@@ -771,11 +789,10 @@ bool LibraryListActivity::rowTextFor(const int entry, std::string& title, std::s
   if (titleInitial) *titleInitial = 0;
   if (entry < 0 || entry >= bookRowCount()) return false;
   if (showingRecents()) {
-    const auto& books = RECENT_BOOKS.getBooks();
-    if (entry >= static_cast<int>(books.size())) return false;
-    const auto& book = books[static_cast<size_t>(entry)];
-    title = book.title;
-    author = book.author;
+    const RecentBook* book = recentBookAt(entry);
+    if (!book) return false;
+    title = book->title;
+    author = book->author;
     return true;
   }
   const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(rowFor(entry)));
@@ -964,7 +981,10 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
     }
 
     item.label = title.c_str();
-    if (showingRecents()) item.icon = listIconFor(UITheme::getFileIcon(RECENT_BOOKS.getBooks()[entry].path), 32);
+    if (showingRecents()) {
+      const RecentBook* book = recentBookAt(entry);
+      if (book) item.icon = listIconFor(UITheme::getFileIcon(book->path), 32);
+    }
     item.actionValue = static_cast<int16_t>(entry);
     winItems.push_back(item);
     rows++;
@@ -1342,9 +1362,10 @@ void LibraryListActivity::openShelfFilter() {
 bool LibraryListActivity::resolveBook(const int entry, std::string& path, std::string& title) {
   if (entry < 0 || entry >= bookRowCount()) return false;
   if (showingRecents()) {
-    const auto& book = RECENT_BOOKS.getBooks()[static_cast<size_t>(entry)];
-    path = book.path;
-    title = book.title;
+    const RecentBook* book = recentBookAt(entry);
+    if (!book) return false;
+    path = book->path;
+    title = book->title;
     return true;
   }
   const uint16_t ordinal = index.ordinalForRow(sortOrder, rowFor(entry));
