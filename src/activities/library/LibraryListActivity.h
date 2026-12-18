@@ -10,6 +10,8 @@
 
 #include "activities/UiTabListActivity.h"
 
+struct RecentBook;
+
 // Recent, arrival and title shelves, plus author/series directories whose rows
 // open only that group's books. Rows use the shared UiTabListActivity ring
 // (0 = the tab strip, 1..N = rows) for both buttons and touch. Titles wrap to two lines
@@ -137,6 +139,9 @@ class LibraryListActivity final : public UiTabListActivity {
   int selectedEntry() const;
   bool tabsFocused() const { return ringPos() == 0; }
   bool showingRecents() const;
+  // Recent rows skip store entries the Library itself never lists.
+  int recentBookCount() const;
+  const RecentBook* recentBookAt(int entry) const;
 
   library::LibraryIndexFile index;
   int activeTabIndex = 0;
