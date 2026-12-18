@@ -59,6 +59,10 @@ inline Settings SETTINGS;
 namespace library {
 inline bool dirtyIndex = false;
 inline bool isLibraryIndexDirty() { return dirtyIndex; }
+// LibraryBuilderTest covers the real predicate; this is an exact-case subset of its root-file rule.
+inline bool isLibraryBookFile(const std::string_view path) {
+  return path != "/My Clippings.txt" && path != "/crash_report.txt";
+}
 }  // namespace library
 struct MappedInputManager {
   enum class Button { Confirm, Back, NavNext, NavPrevious };
@@ -582,6 +586,8 @@ class LibraryListActivity : public Activity, public UiTabListActivity {
   void swallowHeldReleases();
   int selectedEntry() const;
   bool showingRecents() const;
+  int recentBookCount() const;
+  const RecentBook* recentBookAt(int) const;
   void openSelectedBook();
   void activateIndex(int);
   void onRowLongPress(int);
