@@ -22,6 +22,8 @@ Coverage includes:
   the session reconcile only when the build and reopen succeed with no newer
   invalidation.
 - Title/author/series query matching combined with shelf-state filtering.
+- Recent rows skipping store entries the Library does not list, such as
+  `crash_report.txt` at the card root.
 - Filter allocation/read failures, sort remapping, stale/out-of-range row actions.
 - Series identity boundaries even when displayed names are identical, group
   expand/collapse, and visible-row storage bounded independently of total books.
