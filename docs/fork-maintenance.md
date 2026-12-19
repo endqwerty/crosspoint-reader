@@ -340,15 +340,24 @@ subsequent imports carry their validation in the task issue and pull request.
 
 ### Imported before upstream merged them
 
-None at the 2026-12-16 sync.
-
 - `#3438` (2026-12-17, unreviewed upstream, head `23facbe2`): `setup()`
   sets the serial read timeout to 20 ms, so a stray RX byte without a newline
   no longer stalls the main loop for one second in the `CMD:` handler's
   `readStringUntil('\n')`. Imported unchanged; the author measured it on an
   X4 Pro. Drop the fork's copy when upstream merges it.
 
-Earlier imports: at the 2026-12-16 sync, `#4636` merged upstream
+- `#4280` (2026-12-19, unreviewed upstream, head `441dd46d`): a screen
+  pushed over the book and closed during a chapter build no longer ends the
+  Bluetooth radio's build hold. Before, the radio started mid-build, the
+  background build waited on the radio, and page turns stopped at the last
+  built page ("Bluetooth still busy"). The hold now ends only when the reader
+  calls `afterPaint()` (build finished, or reader destroyed). Imported
+  unchanged; reported and tested on an X4 Pro. Drop the fork's copy when
+  upstream merges it.
+
+Earlier imports: at the 2026-12-22 sync, `#4822` merged upstream
+(`d1039deb9`) with the same code, and the fork dropped its copy. At the
+2026-12-16 sync, `#4636` merged upstream
 (`194689295`) with a plain `preventAutoSleep()` hook. The fork keeps three
 additions on top: the open toolbar menu, which pauses Auto Turn, no longer
 keeps the device awake; the flag is atomic because the render task clears it;
