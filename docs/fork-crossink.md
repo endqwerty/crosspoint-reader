@@ -29,6 +29,12 @@ take them from the next sync rather than from CrossInk.
 
 ## Declined
 
+- Split chapter page counts on PSRAM devices. [Julia Nguyen's `1191207ff`](https://github.com/uxjulia/CrossInk/commit/1191207ffddd0195dcfe2f6ea88e0f6e7da65ce2)
+  finishes indexing the other parts of a chapter that Inky groups in
+  `META-INF/x-locations.json`. This fork counts pages per spine item and
+  ignores that manifest. Supporting combined counts would require a new
+  grouping feature. The patch changes no page layout or cache format, so
+  there is no reason to invalidate cached sections.
 - Guide dots (2026-10-08): not wanted.
 - Time left, reading stats, stats sleep screen and two-device sync, bookmarks
   and clips/highlights additions (2026-10-08): not wanted.
