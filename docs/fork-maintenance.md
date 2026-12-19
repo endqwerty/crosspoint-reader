@@ -357,6 +357,15 @@ subsequent imports carry their validation in the task issue and pull request.
   `readStringUntil('\n')`. Imported unchanged; the author measured it on an
   X4 Pro. Drop the fork's copy when upstream merges it.
 
+- `#4280` (2026-12-19, unreviewed upstream, head `441dd46d`): a screen
+  pushed over the book and closed during a chapter build no longer ends the
+  Bluetooth radio's build hold. Before, the radio started mid-build, the
+  background build waited on the radio, and page turns stopped at the last
+  built page ("Bluetooth still busy"). The hold now ends only when the reader
+  calls `afterPaint()` (build finished, or reader destroyed). Imported
+  unchanged; reported and tested on an X4 Pro. Drop the fork's copy when
+  upstream merges it.
+
 Earlier imports: at the 2026-12-16 sync, `#4636` merged upstream
 (`194689295`) with a plain `preventAutoSleep()` hook. The fork keeps three
 additions on top: the open toolbar menu, which pauses Auto Turn, no longer
