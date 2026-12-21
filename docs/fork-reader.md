@@ -195,6 +195,11 @@ fixtures remain algorithm experiments, not evidence of production traversal coun
   data keeps the AA pass. This covers fallback, rotated and scaled text without
   a pixel scan. Tracking excludes the font-prewarm scan and status bar. It adds
   two booleans to the renderer and one to the EPUB page classification.
+  Upstream's next-page prerender
+  ([#4518](https://github.com/crosspoint-reader/crosspoint-reader/pull/4518))
+  records the same flag while it draws the prerendered page's B/W pass (one
+  more boolean in its state), so a page shown from the prerender gets the same
+  grayscale plan.
   Glyph rasterization, image compositing and the saved AA setting are unchanged,
   and image cleanup required by
   [#2226](https://github.com/crosspoint-reader/crosspoint-reader/pull/2226) is
