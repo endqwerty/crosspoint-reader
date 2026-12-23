@@ -4,6 +4,7 @@
 #include <optional>
 
 // Back navigation is shared by ordinary links and temporary footnote excursions.
+// The loop task owns the positions; the landing fields are guarded by the render lock.
 class ReaderNavigationHistory {
  public:
   enum class Jump { Link, Footnote };
@@ -19,7 +20,11 @@ class ReaderNavigationHistory {
 
   bool empty() const { return count == 0; }
   int size() const { return count; }
-  void clear() { count = 0; }
+  void clear() {
+    count = 0;
+    landingPending = false;
+    landing.reset();
+  }
   // Oldest first; index must be below size().
   const Position& at(int index) const { return positions[index]; }
 
@@ -39,6 +44,29 @@ class ReaderNavigationHistory {
     return positions[--count];
   }
 
+  // A link was just followed: the next committed page is where it landed.
+  void expectLanding() { landingPending = true; }
+  // The reader moved on before that page was shown.
+  void cancelExpectedLanding() { landingPending = false; }
+  // Render task: a page is on the panel.
+  void recordLanding(int spineIndex, int pageNumber, std::optional<uint32_t> visibleTextOffset = std::nullopt) {
+    if (!landingPending) return;
+    landingPending = false;
+    landing = Landing{spineIndex, pageNumber, visibleTextOffset};
+  }
+  // Loop task: landing on a page a recorded jump started from is a return, such as a note's own
+  // back link. Drop that jump and every later one, as repeated Back presses would.
+  // Returns whether any were dropped.
+  bool settleLanding() {
+    if (!landing) return false;
+    int kept = count - 1;
+    while (kept >= 0 && !landing->shows(positions[kept])) --kept;
+    landing.reset();
+    if (kept < 0) return false;
+    count = kept;
+    return true;
+  }
+
   const Position* footnoteOrigin() const {
     for (int i = 0; i < count; ++i) {
       if (positions[i].jump == Jump::Footnote) return &positions[i];
@@ -47,6 +75,18 @@ class ReaderNavigationHistory {
   }
 
  private:
+  struct Landing {
+    int spineIndex;
+    int pageNumber;
+    std::optional<uint32_t> visibleTextOffset;
+    // After a reflow the same page number can hold other text.
+    bool shows(const Position& position) const {
+      return position.spineIndex == spineIndex && position.pageNumber == pageNumber &&
+             (!position.visibleTextOffset || !visibleTextOffset || position.visibleTextOffset == visibleTextOffset);
+    }
+  };
   Position positions[CAPACITY]{};
   int count = 0;
+  bool landingPending = false;
+  std::optional<Landing> landing;
 };
