@@ -254,7 +254,8 @@ upstream display behavior. See `fork-storage-display.md`.
 - Following a link or a footnote records a Back destination and never replaces
   saved progress: the book reopens on the page that was showing, as upstream
   #3764 defines. Opening the Footnotes action starts an excursion. Links followed
-  from a note stay in the excursion; Back unwinds each destination.
+  from a note stay in the excursion, except a link back to a page a recorded
+  jump started from (below); Back unwinds each remaining destination.
 - The Back destinations outlive the reader (sleep, home, KOReader sync) in the
   book cache's `links.bin`, in upstream's format: a depth byte, then spine and
   page as two little-endian `uint16` per entry. The file is written on exit only
@@ -272,6 +273,15 @@ upstream display behavior. See `fork-storage-display.md`.
   preserves the origin across reflow. When full, the oldest entry is dropped,
   except that an outermost footnote origin in slot 0 is kept and the next-oldest
   is dropped. Invalid href resolution does not modify history.
+- A followed link that lands on a page a recorded jump started from is a return:
+  that entry and every later one are dropped, as repeated Back presses would.
+  So a note's own back link (note → ↩) leaves nothing for a later Back to jump
+  to, and it ends a footnote excursion. The render task records the landing when
+  the page commits; the loop task applies it under the render lock. The match
+  needs the same page number and, when both are known, the same text offset, so a
+  return after a font or orientation change, or to an entry the full history
+  already dropped, keeps the old behavior. The rule is from upstream `#4239`
+  (Erica Jensen).
 - An explicit chapter, bookmark, percentage, search or toolbar jump clears the
   history, so Back cannot return across it.
 - The Footnotes menu entry comes first when a page has links. One item opens
