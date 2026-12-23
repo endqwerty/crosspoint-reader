@@ -226,6 +226,13 @@ class EpubReaderActivity {
     section = std::make_unique<Section>();
     section->currentPage = page;
   }
+  // A committed render of the page, then the next loop pass.
+  void landOn(int spine, int page) {
+    showPage(spine, page);
+    RenderLock lock;
+    navigationHistory.recordLanding(spine, page);
+    navigationHistory.settleLanding();
+  }
   void requestUpdate() { ++updates; }
   void openReaderMenu() { ++menus; }
   void loadCachedBookmarks() {}

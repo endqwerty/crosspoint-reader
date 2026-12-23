@@ -225,6 +225,7 @@ EpubReaderActivity::~EpubReaderActivity() {
   // A radio still stopped for this book's build may start again in the next one.
   if (radioReleasedForBuild.load()) bleturner::afterPaint();
 
+  navigationHistory.settleLanding();
   if (!navigationHistory.empty() && epub) saveLinkStack();
 
   if (epub && isAtEndOfBook() && !navigationHistory.footnoteOrigin()) {
@@ -909,8 +910,9 @@ void EpubReaderActivity::loop() {
 
   {
     RenderLock lock(RenderLock::Mode::Try);
-    if (lock.ownsLock() && section) {
-      section->releasePrefetchedPageIfLowMemory(ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    if (lock.ownsLock()) {
+      navigationHistory.settleLanding();
+      if (section) section->releasePrefetchedPageIfLowMemory(ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     }
   }
 
@@ -1674,6 +1676,7 @@ bool EpubReaderActivity::launchKOReaderSync() {
       localKoPos = ProgressMapper::toSavedProgress(epub, localPos);
     }
     // The destructor can no longer save the back-stack once epub is gone.
+    navigationHistory.settleLanding();
     if (!navigationHistory.empty()) saveLinkStack();
     rememberBookOnceRendered();
 #if CROSSPOINT_VECTOR_FONTS
@@ -2266,6 +2269,7 @@ void EpubReaderActivity::renderBook() {
     markPageRendered();
     displayedPosition = ReaderProgressState::Position{currentSpineIndex, section->currentPage,
                                                       section->estimatedTotalPages(), currentPageVisibleOffset};
+    navigationHistory.recordLanding(currentSpineIndex, section->currentPage, currentPageVisibleOffset);
     finishedScreenShown = false;
     idlePrewarmOffset = 0;
   }
@@ -2389,6 +2393,7 @@ void EpubReaderActivity::clearPendingNavigation() {
   pendingManualTurn = 0;
   buildHeapPaused = false;
   currentPageVisibleOffset.reset();
+  navigationHistory.cancelExpectedLanding();
 }
 
 bool EpubReaderActivity::saveProgress(int spineIndex, int currentPage, int pageCount, std::optional<uint32_t> offset) {
@@ -3807,11 +3812,14 @@ void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const Reader
 
   {
     RenderLock lock;
-    if (section) {
+    navigationHistory.settleLanding();
+    const bool recorded = section != nullptr;
+    if (recorded) {
       navigationHistory.push(currentSpineIndex, section->currentPage, jump, section->estimatedTotalPages(),
                              currentPageVisibleOffset);
     }
     clearPendingNavigation();
+    if (recorded) navigationHistory.expectLanding();
     pendingAnchor = std::move(anchor);
     currentSpineIndex = targetSpineIndex;
     nextPageNumber = 0;
@@ -3870,13 +3878,14 @@ void EpubReaderActivity::loadLinkStack() {
 }
 
 void EpubReaderActivity::restoreSavedPosition() {
-  const auto pos = navigationHistory.pop();
-  if (!pos) return;
-  LOG_DBG("ERS", "Restoring position [%d]: spine %d, page %d", navigationHistory.size(), pos->spineIndex,
-          pos->pageNumber);
-
   {
     RenderLock lock;
+    // The link on screen already returned; popping here would go back one jump too far.
+    if (navigationHistory.settleLanding()) return;
+    const auto pos = navigationHistory.pop();
+    if (!pos) return;
+    LOG_DBG("ERS", "Restoring position [%d]: spine %d, page %d", navigationHistory.size(), pos->spineIndex,
+            pos->pageNumber);
     clearPendingNavigation();
     currentSpineIndex = pos->spineIndex;
     nextPageNumber = pos->pageNumber;
