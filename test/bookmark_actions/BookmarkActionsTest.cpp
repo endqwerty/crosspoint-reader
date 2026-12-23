@@ -137,6 +137,29 @@ TEST_F(BookmarkActionsTest, SuccessfulRemovalPersistsAndRemovesTheSameMatches) {
   EXPECT_EQ(reader.section->textReads, 0);
 }
 
+TEST_F(BookmarkActionsTest, ChapterBoundaryBookmarkBelongsToItsOwnChapter) {
+  EpubReaderActivity reader;
+  reader.section->currentPage = 19;  // last page of chapter 1: its range ends where chapter 2 starts
+  reader.cachedBookmarks = {entry("next chapter start", 2, 0)};
+  reader.updateBookmarkFlag();
+  EXPECT_FALSE(reader.currentPageBookmarked);
+  reader.addBookmark();
+  EXPECT_FALSE(reader.bookmarkRemoved);
+  ASSERT_EQ(reader.cachedBookmarks.size(), 2u);
+  EXPECT_EQ(reader.cachedBookmarks.back().name, "next chapter start");
+}
+
+TEST_F(BookmarkActionsTest, BookmarkWithoutAPagePositionStillMatchesByPercentage) {
+  EpubReaderActivity reader;
+  reader.section->currentPage = 19;
+  auto legacy = entry("legacy", 0, 0);
+  legacy.computedChapterPageCount = 0;
+  legacy.percentage = 0.199f;
+  reader.cachedBookmarks = {legacy};
+  reader.updateBookmarkFlag();
+  EXPECT_TRUE(reader.currentPageBookmarked);
+}
+
 TEST_F(BookmarkActionsTest, UndisplayedOrUnsettledPagesNeverPersistBookmarks) {
   for (int failure = 0; failure < 7; ++failure) {
     SCOPED_TRACE(failure);
