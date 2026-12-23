@@ -155,6 +155,10 @@ bool bookmarkMatchesProgress(const BookmarkEntry& bookmark, const int spineIndex
     return true;
   }
 
+  // The end of one chapter and the start of the next are the same whole-book percentage.
+  // Bookmarks saved without a page position have no chapter to compare.
+  if (bookmark.computedChapterPageCount > 0 && bookmark.computedSpineIndex != spineIndex) return false;
+
   const float bookmarkProgress = std::clamp(bookmark.percentage, 0.0f, 1.0f);
   return bookmarkProgress + bookmarkProgressEpsilon >= pageRange.start &&
          bookmarkProgress - bookmarkProgressEpsilon <= pageRange.end;
