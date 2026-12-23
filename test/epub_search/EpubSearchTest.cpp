@@ -62,18 +62,22 @@ TEST(EpubSearch, LinkedExpatMatchesFirmwareEntityConfiguration) {
 }
 
 TEST(EpubSearch, AttributeEntitiesKeepTheReadersXmlAcceptanceRules) {
-  for (const char* declaration : {"", "<!DOCTYPE html SYSTEM 'https://invalid.example/not-loaded'>"}) {
+  for (const char* declaration :
+       {"", "<!DOCTYPE html>", "<!DOCTYPE html SYSTEM 'https://invalid.example/not-loaded'>"}) {
+    SCOPED_TRACE(declaration);
     const std::string html =
         std::string(declaration) + "<html><body><p title='&nbsp; &quot;quoted&quot; &amp;'>needle</p></body></html>";
     const auto parser = XML_ParserCreate(nullptr);
     ASSERT_NE(parser, nullptr);
     // The reader's fallback receives text entities; attributes still use Expat's validation.
     XML_SetDefaultHandlerExpand(parser, [](void*, const XML_Char*, int) {});
+    XML_SetSkipUndeclaredEntities(parser, XML_TRUE);
     const bool readerAccepts = XML_Parse(parser, html.data(), static_cast<int>(html.size()), XML_TRUE) == XML_STATUS_OK;
     XML_ParserFree(parser);
+    EXPECT_TRUE(readerAccepts);
     const auto out = search(html, "needle", 1, true);
-    EXPECT_EQ(out.status, readerAccepts ? Status::Complete : Status::InvalidInput);
-    EXPECT_EQ(out.results.count, readerAccepts ? 1 : 0);
+    EXPECT_EQ(out.status, Status::Complete);
+    EXPECT_EQ(out.results.count, 1);
   }
 }
 
