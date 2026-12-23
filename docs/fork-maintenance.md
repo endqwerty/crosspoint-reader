@@ -364,12 +364,22 @@ subsequent imports carry their validation in the task issue and pull request.
 - `#4933` (2026-12-23, open upstream, head `6b807369`): fewer multiplications
   and a row `memcpy()` when drawing EPUB JPEGs, with bit-identical pixels.
   Imported unchanged. Drop the fork's copy when upstream merges it.
-- `#4873` (2026-12-26, open upstream, head `2b5cbb20`): the first line of a
+- `#4873` (2026-12-26, open upstream, head `0520ef45`): the first line of a
   hanging indent stays inside the text area when the 2em inset cap trimmed the
   margin it hangs into (timelines, glossaries). The code is unchanged;
-  the section cache version is 87 here (84 upstream), and one test callback
+  the section cache version is 88 here (85 upstream), and one test callback
   returns a value, as the fork's layout callback requires. Drop the
   fork's copy when upstream merges it.
+- `#4996` (2026-12-27, open upstream, head `92fc2390`): a chapter with a named
+  HTML entity such as `&nbsp;` opens without a DOCTYPE, or with
+  `<!DOCTYPE html>`, instead of failing to index. The patch to the vendored
+  Expat is unchanged; the host tests already build that Expat, so its test
+  build changes were not needed. The fork's in-book search turns the same
+  switch on, for entities in attributes. Search still refuses a DOCTYPE with
+  declarations of its own (`<!DOCTYPE html [...]>`), which the reader opens. A
+  `nav.xhtml` table of contents with such an entity still fails to parse. When
+  upstream merges it, drop the fork's copy but keep the line in
+  `EpubSearch.cpp`.
 
 The fork's own fix for bookmarks matching the neighbouring chapter's edge page
 (2026-12-23) covers the reported case of upstream `#4941`, which is still under
