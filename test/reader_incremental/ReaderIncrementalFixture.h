@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../reader_ble_stub/ReaderBleStub.h"
+#include "ReaderNavigationHistory.h"
 #include "ReaderProgressState.h"
 
 #define LOG_ERR(...) \
@@ -345,6 +346,7 @@ struct EpubReaderActivity {
   bool pendingBuildError = false;
   bool pendingSyncSaveError = false;
   int pendingManualTurn = 0;
+  ReaderNavigationHistory navigationHistory;
   bool automaticPageTurnActive = false;
   unsigned long lastPageTurnTime = 0;
   int8_t pendingTurnDirection = 0;
