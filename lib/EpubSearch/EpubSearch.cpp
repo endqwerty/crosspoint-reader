@@ -208,6 +208,7 @@ bool ChapterSearch::begin(const std::string_view query) {
   XML_SetStartDoctypeDeclHandler(parser, doctype);
   XML_SetExternalEntityRefHandler(parser, externalEntity);
   XML_SetParamEntityParsing(parser, XML_PARAM_ENTITY_PARSING_NEVER);
+  XML_SetSkipUndeclaredEntities(parser, XML_TRUE);
   state = Status::Running;
   return true;
 }
