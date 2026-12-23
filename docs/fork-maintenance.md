@@ -358,6 +358,20 @@ subsequent imports carry their validation in the task issue and pull request.
   unchanged; reported and tested on an X4 Pro. Drop the fork's copy when
   upstream merges it.
 
+- `#4239` (2026-12-23, open upstream, head `0c35d456`): only its back-link
+  rule, rewritten for `ReaderNavigationHistory`
+  ([fork-reader.md](fork-reader.md#links-footnotes-and-history)). The fork
+  already cleared the history on explicit jumps. Not taken: removing `links.bin`
+  when KOReader sync applies a remote position. On merge, compare its
+  `LinkBackStack.h` with the fork's history and prefer upstream's.
+- `#4933` (2026-12-23, open upstream, head `6b807369`): fewer multiplications
+  and a row `memcpy()` when drawing EPUB JPEGs, with bit-identical pixels.
+  Imported unchanged. Drop the fork's copy when upstream merges it.
+
+The fork's own fix for bookmarks matching the neighbouring chapter's edge page
+(2026-12-23) covers the reported case of upstream `#4941`, which is still under
+discussion against `#4898`. Take whichever upstream merges.
+
 Earlier imports: at the 2026-12-22 sync, `#4822` merged upstream
 (`d1039deb9`) with the same code, and the fork dropped its copy. At the
 2026-12-16 sync, `#4636` merged upstream
