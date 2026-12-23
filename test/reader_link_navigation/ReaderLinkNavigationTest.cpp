@@ -48,6 +48,109 @@ TEST_F(ReaderLinkNavigationTest, NestedFootnotesKeepViewedProgressAndSaveEveryRe
   EXPECT_EQ(Storage.written, (std::vector<uint8_t>{2, 2, 0, 4, 0, 10, 0, 5, 0}));
 }
 
+TEST_F(ReaderLinkNavigationTest, NoteBackLinkToTheOriginEmptiesTheHistory) {
+  reader.navigateToHref("notes.xhtml#one", Jump::Link);
+  reader.landOn(10, 5);
+  EXPECT_EQ(reader.navigationHistory.size(), 1);
+  reader.navigateToHref("chapter.xhtml#ref1", Jump::Link);
+  reader.landOn(2, 4);
+  EXPECT_TRUE(reader.navigationHistory.empty());
+}
+
+TEST_F(ReaderLinkNavigationTest, NoteBackLinkEndsAFootnoteExcursion) {
+  reader.navigateToHref("notes.xhtml#one", Jump::Footnote);
+  reader.landOn(10, 5);
+  ASSERT_NE(reader.navigationHistory.footnoteOrigin(), nullptr);
+  reader.navigateToHref("chapter.xhtml#ref1", Jump::Link);
+  reader.landOn(2, 4);
+  EXPECT_EQ(reader.navigationHistory.footnoteOrigin(), nullptr);
+}
+
+TEST_F(ReaderLinkNavigationTest, NestedNotesUnwindOneReturnAtATime) {
+  reader.navigateToHref("notes.xhtml#one", Jump::Link);
+  reader.landOn(10, 5);
+  reader.navigateToHref("notes.xhtml#two", Jump::Link);
+  reader.landOn(10, 8);
+  EXPECT_EQ(reader.navigationHistory.size(), 2);
+  reader.navigateToHref("notes.xhtml#one", Jump::Link);
+  reader.landOn(10, 5);
+  ASSERT_EQ(reader.navigationHistory.size(), 1);
+  EXPECT_EQ(reader.navigationHistory.at(0).spineIndex, 2);
+}
+
+TEST_F(ReaderLinkNavigationTest, LandingElsewhereKeepsTheHistory) {
+  reader.navigateToHref("notes.xhtml#one", Jump::Link);
+  reader.landOn(10, 5);
+  reader.navigateToHref("chapter.xhtml#later", Jump::Link);
+  reader.landOn(2, 5);  // same chapter, other page
+  EXPECT_EQ(reader.navigationHistory.size(), 2);
+  reader.navigateToHref("other.xhtml", Jump::Link);
+  reader.landOn(3, 4);  // same page number, other chapter
+  EXPECT_EQ(reader.navigationHistory.size(), 3);
+}
+
+TEST_F(ReaderLinkNavigationTest, OnlyAFollowedLinkCountsAsALanding) {
+  reader.navigateToHref("notes.xhtml#one", Jump::Link);
+  reader.landOn(10, 5);
+  reader.landOn(2, 4);  // paging back to the origin by hand
+  EXPECT_EQ(reader.navigationHistory.size(), 1);
+}
+
+TEST_F(ReaderLinkNavigationTest, AnotherJumpBeforeTheLinkRendersDropsItsLanding) {
+  reader.navigateToHref("notes.xhtml#one", Jump::Link);
+  {
+    RenderLock lock;
+    reader.clearPendingNavigation();  // page turn or chapter skip
+  }
+  reader.landOn(2, 4);
+  EXPECT_EQ(reader.navigationHistory.size(), 1);
+}
+
+TEST_F(ReaderLinkNavigationTest, BackAppliesALandingTheLoopHasNotSeen) {
+  reader.navigateToHref("notes.xhtml#one", Jump::Link);
+  reader.landOn(10, 5);
+  reader.navigateToHref("chapter.xhtml#ref1", Jump::Link);
+  reader.showPage(2, 4);
+  {
+    RenderLock lock;
+    reader.navigationHistory.recordLanding(2, 4);
+  }
+  const int updates = reader.updates;
+  reader.restoreSavedPosition();
+  EXPECT_EQ(reader.currentSpineIndex, 2);
+  EXPECT_EQ(reader.updates, updates);
+  EXPECT_TRUE(reader.navigationHistory.empty());
+}
+
+TEST_F(ReaderLinkNavigationTest, RestoreDuringAReturningLinkKeepsTheOlderJump) {
+  reader.navigateToHref("chapter.xhtml#b", Jump::Link);
+  reader.landOn(10, 3);
+  reader.navigateToHref("notes.xhtml#one", Jump::Footnote);
+  reader.landOn(11, 5);
+  reader.navigateToHref("chapter.xhtml#ref1", Jump::Link);
+  reader.showPage(10, 3);
+  {
+    RenderLock lock;
+    reader.navigationHistory.recordLanding(10, 3);
+  }
+  reader.restoreSavedPosition();
+  EXPECT_EQ(reader.currentSpineIndex, 10);
+  ASSERT_EQ(reader.navigationHistory.size(), 1);
+  EXPECT_EQ(reader.navigationHistory.at(0).spineIndex, 2);
+}
+
+TEST_F(ReaderLinkNavigationTest, SamePageNumberWithOtherTextAfterAReflowIsNotAReturn) {
+  reader.navigationHistory.push(2, 4, Jump::Link, 20, 1000);
+  reader.navigationHistory.expectLanding();
+  reader.navigationHistory.recordLanding(2, 4, 700);
+  EXPECT_FALSE(reader.navigationHistory.settleLanding());
+  EXPECT_EQ(reader.navigationHistory.size(), 1);
+  reader.navigationHistory.expectLanding();
+  reader.navigationHistory.recordLanding(2, 4, 1000);
+  EXPECT_TRUE(reader.navigationHistory.settleLanding());
+  EXPECT_TRUE(reader.navigationHistory.empty());
+}
+
 TEST_F(ReaderLinkNavigationTest, SavedBackStackIsRestoredOnceAsLinkReturns) {
   Storage.available = true;
   Storage.data = {2, 1, 0, 0x2C, 1, 9, 0, 3, 0};
