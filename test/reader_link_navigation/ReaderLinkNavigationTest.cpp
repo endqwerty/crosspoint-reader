@@ -366,6 +366,13 @@ TEST_F(ReaderLinkNavigationTest, CancelledBookmarkAndChapterPickersKeepFootnoteO
   EXPECT_EQ(reader.navigationHistory.footnoteOrigin()->spineIndex, 1);
 }
 
+TEST_F(ReaderLinkNavigationTest, CancelledBookmarksOpenedByATapZoneReturnToThePage) {
+  const int updates = reader.updates;
+  reader.returnFromProgress({true, ProgressChangeResult{}}, false);
+  EXPECT_EQ(reader.menus, 0);
+  EXPECT_EQ(reader.updates, updates + 1);
+}
+
 TEST_F(ReaderLinkNavigationTest, ChapterSelectionReplacesStaleOffsetAndFootnoteOrigin) {
   reader.navigationHistory.push(1, 8, Jump::Footnote);
   reader.pendingOffsetJump = 999;
