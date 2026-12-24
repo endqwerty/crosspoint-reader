@@ -26,7 +26,7 @@ TEST(SettingsMigration, CombinedTouchModesBecomeSwipesAndTapZones) {
     EXPECT_EQ(settings.touchReaderControls, settings.TOUCH_READER_ON);
     EXPECT_EQ(settings.nextPageSwipe, expected.swipes);
     EXPECT_EQ(settings.prevPageSwipe, expected.swipes);
-    EXPECT_EQ(settings.grid, expected.grid);
+    EXPECT_EQ(settings.tapZones, expected.grid);
   }
 }
 
@@ -39,7 +39,7 @@ TEST(SettingsMigration, DirectionalGesturesWinOverTheCombinedMode) {
   EXPECT_TRUE(settings.apply(doc));
   EXPECT_FALSE(settings.nextPageSwipe);
   EXPECT_TRUE(settings.prevPageSwipe);
-  EXPECT_EQ(settings.grid, gridFor(true, false, false));
+  EXPECT_EQ(settings.tapZones, gridFor(true, false, false));
 }
 
 TEST(SettingsMigration, OnlyTheSwipeUpMenuGestureCarriesOver) {
@@ -65,7 +65,7 @@ TEST(SettingsMigration, MissingOffAndInvalidLegacyValuesDoNotResave) {
     settings.touchReaderControls = settings.TOUCH_READER_OFF;
     EXPECT_FALSE(settings.apply(doc));
     EXPECT_EQ(settings.touchReaderControls, settings.TOUCH_READER_OFF);
-    EXPECT_EQ(settings.grid, tap_zones::DEFAULTS);
+    EXPECT_EQ(settings.tapZones, tap_zones::DEFAULTS);
   }
 }
 
@@ -79,6 +79,6 @@ TEST(SettingsMigration, MigratedSettingsDoNotMigrateAgain) {
   doc["menuSwipeUp"] = 0;
   GestureMigration settings;
   EXPECT_FALSE(settings.apply(doc));
-  EXPECT_EQ(settings.grid, tap_zones::DEFAULTS);
+  EXPECT_EQ(settings.tapZones, tap_zones::DEFAULTS);
   EXPECT_FALSE(settings.menuSwipeUp);
 }
