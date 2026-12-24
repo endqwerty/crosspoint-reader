@@ -202,6 +202,11 @@ finds nothing (`lib/LibraryIndex/LibraryFollowOns.cpp`, used by
 3. If the index has no answer (not built, book not indexed, nothing follows), the
    earlier behavior: later files in the same folder, in file-browser order.
 
+While the menu shows, a short Power click bound to a reader shortcut (Footnotes,
+Create Clipping, Bookmark, Sync, Reader Menu) opens the selected row, because
+those shortcuts are inactive there. Boards where one pin is both Back and Power
+keep Back. Other Power actions are unchanged.
+
 Finished books and files no longer on the card are skipped. The menu is built once
 per reader session at the end of the book from the index as last built; it does
 not trigger a rebuild. Series membership needs an index built with book metadata
