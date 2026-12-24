@@ -110,6 +110,27 @@ void EndOfBookOptions::onRowEvent(const fui::ActionEvent& event, void* user) {
   self->tappedRow = event.value;
 }
 
+namespace {
+// Reader shortcuts are inactive on this screen, so a Power click bound to one confirms instead.
+bool powerClickConfirms(const MappedInputManager& input) {
+  // One pin can be both Back and Power (Waveshare 3.97); Back wins there.
+  if (!input.wasPowerSingleClick() || input.wasReleased(MappedInputManager::Button::Down) ||
+      input.wasReleased(MappedInputManager::Button::Back)) {
+    return false;
+  }
+  switch (SETTINGS.shortPwrBtn) {
+    case CrossPointSettings::FOOTNOTES:
+    case CrossPointSettings::CREATE_CLIPPING:
+    case CrossPointSettings::PWR_BOOKMARK:
+    case CrossPointSettings::PWR_SYNC:
+    case CrossPointSettings::PWR_READER_MENU:
+      return true;
+    default:
+      return false;
+  }
+}
+}  // namespace
+
 EndOfBookOptions::Action EndOfBookOptions::handleMenuInput(const MappedInputManager& input, std::string* openPath) {
   // Touch goes through the FreeInkApp: render() registered the row hit rects;
   // route the snapshot and let onRowEvent record the tapped row.
@@ -132,7 +153,7 @@ EndOfBookOptions::Action EndOfBookOptions::handleMenuInput(const MappedInputMana
   }
 
   const int selectedIndex = selector.load(std::memory_order_relaxed);
-  if (input.wasReleased(MappedInputManager::Button::Confirm)) {
+  if (input.wasReleased(MappedInputManager::Button::Confirm) || powerClickConfirms(input)) {
     if (selectedIndex < static_cast<int>(followOnCount)) {
       if (openPath) {
         *openPath = followOns[selectedIndex].path;

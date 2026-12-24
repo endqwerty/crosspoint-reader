@@ -218,6 +218,7 @@ add_subdirectory(library_details)
 add_subdirectory(button_navigator)
 
 add_subdirectory(reader_lifecycle)
+add_subdirectory(end_of_book_menu)
 add_subdirectory(reader_font_sizes)
 
 add_subdirectory(chunked_vector)
