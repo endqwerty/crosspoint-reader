@@ -269,7 +269,7 @@ class EpubReaderActivity {
   void jumpToByteOffset(size_t targetSize);
   void applyProgressChange(const ProgressChangeResult& sync);
   void loadSavedProgress();
-  void returnFromProgress(const ActivityResult& result);
+  void returnFromProgress(const ActivityResult& result, bool reopenMenuOnCancel = true);
   void returnFromChapter(const ActivityResult& result);
   void selectToc();
 };
