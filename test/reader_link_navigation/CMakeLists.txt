@@ -21,7 +21,7 @@ crosspoint_extract_between(toc_select ${LINK_SOURCE} "      const auto item = ep
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ReaderLinkNavigationProduction.cpp
   "#include \"ReaderLinkNavigationFixture.h\"\n${methods}\n${footnote_select}\n${percent_jump}\n${clear_pending}\n"
   "void EpubReaderActivity::loadSavedProgress() {\n${progress_load}\n}\n"
-  "void EpubReaderActivity::returnFromProgress(const ActivityResult& result) {\nconst bool reopenMenuOnCancel = true;\n"
+  "void EpubReaderActivity::returnFromProgress(const ActivityResult& result, const bool reopenMenuOnCancel) {\n"
   "auto handler = ${progress_result}\n};\nhandler(result);\n}\n"
   "void EpubReaderActivity::returnFromChapter(const ActivityResult& result) {\nauto handler = ${chapter_result}\n};\nhandler(result);\n}\n"
   "void EpubReaderActivity::selectToc() {\n${toc_select}\n}\n")
