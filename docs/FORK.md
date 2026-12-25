@@ -16,8 +16,10 @@ fork, replacing upstream's ban on autonomous agents and its ask-first Git rules.
 Without asking, agents may commit finished work on the task branch, push it to
 `origin`, open and write a PR against the fork's `develop`, resolve review findings,
 rebase-merge this thread's own PR, and publish validated upstream syncs of the fork's
-`develop` (reader and SDK, daily maintenance included). Not covered: the official
-project (push or PR), release tags, closing a PR unmerged, another thread's
+`develop` (reader and SDK, daily maintenance included). They may also close a fork PR
+unmerged once its whole change is confirmed in `origin/develop` (2026-12-25): comment
+with the commit that has it, and keep the branch. Not covered: the official
+project (push or PR), release tags, closing any other PR unmerged, another thread's
 worktree. Ask only when an essential fact or decision cannot be resolved from the
 code, upstream and these rules.
 
