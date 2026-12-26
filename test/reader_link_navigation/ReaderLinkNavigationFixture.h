@@ -186,6 +186,7 @@ class EpubReaderActivity {
   int currentSpineIndex = 2;
   int nextPageNumber = 0;
   int cachedSpineIndex = 0;
+  int fallbackSpineIndex = -1;
   int cachedChapterTotalPageCount = 0;
   std::optional<uint32_t> cachedVisibleTextOffset;
   std::optional<uint32_t> currentPageVisibleOffset;
