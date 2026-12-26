@@ -91,6 +91,13 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 87 (fork)
+
+The byte layout is unchanged from version 86. When the 2em inset cap trims a
+margin, a negative `text-indent` no longer pulls the first line past the text
+area: it starts no further left than the book's own layout puts it. Version 87
+rebuilds completed and partial sections. The partial-section sentinel is 195.
+
 ### Version 86 (fork)
 
 The byte layout is unchanged from version 85. Ordered lists (`<ol>`) honor the
@@ -543,15 +550,15 @@ superscript, and subscript. The format also includes:
   on-disk order mirrors the in-RAM arena so the firmware reads a whole block
   payload with a single allocation and a single SD read
 
-ImHex pattern for completed Sections. This pattern accepts version 86 only and
-rejects partial Sections marked `0xC4`.
+ImHex pattern for completed Sections. This pattern accepts version 87 only and
+rejects partial Sections marked `0xC3`.
 
 ```c++
 import std.mem;
 import std.string;
 import std.core;
 
-#define EXPECTED_VERSION 86
+#define EXPECTED_VERSION 87
 #define MAX_STRING_LENGTH 65535
 #define FOOTNOTE_NUMBER_LEN 32
 #define FOOTNOTE_HREF_LEN 256

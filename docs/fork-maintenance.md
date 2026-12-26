@@ -364,6 +364,12 @@ subsequent imports carry their validation in the task issue and pull request.
 - `#4933` (2026-12-23, open upstream, head `6b807369`): fewer multiplications
   and a row `memcpy()` when drawing EPUB JPEGs, with bit-identical pixels.
   Imported unchanged. Drop the fork's copy when upstream merges it.
+- `#4873` (2026-12-26, open upstream, head `2b5cbb20`): the first line of a
+  hanging indent stays inside the text area when the 2em inset cap trimmed the
+  margin it hangs into (timelines, glossaries). The code is unchanged;
+  the section cache version is 87 here (84 upstream), and one test callback
+  returns a value, as the fork's layout callback requires. Drop the
+  fork's copy when upstream merges it.
 
 The fork's own fix for bookmarks matching the neighbouring chapter's edge page
 (2026-12-23) covers the reported case of upstream `#4941`, which is still under
