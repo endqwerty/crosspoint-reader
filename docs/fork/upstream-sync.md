@@ -73,8 +73,11 @@ ahead.
    require `--full`. A sync does not run the four `firmware-handoff` reviews
    (its step 2; its step 5 defers syncs to this page): one independent read-only reviewer on a different model checks
    the conflict resolutions and the adaptation commit.
-3. Publish it with `scripts/fork-workflow.sh sync-publish HEAD`. The script
-   checks that the commit contains the
+3. Publish it with `scripts/fork-workflow.sh sync-publish HEAD`, in its own
+   command after reading the check result (on 2026-12-26 a chained publish
+   pushed a sync whose host tests did not build). The script
+   checks that this tree passed `check` in this worktree (set
+   `CROSSPOINT_SYNC_UNCHECKED=1` only for the exception in step 2), that the commit contains the
    upstream tip and no merge commits, that every commit subject of
    `origin/develop`'s downstream series is still in the candidate's (a pull request merged while the rebase was
    in progress would otherwise be dropped, as happened on 2026-10-11; set

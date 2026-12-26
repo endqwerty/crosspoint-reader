@@ -43,7 +43,8 @@ Usage: scripts/fork-workflow.sh <command>
                         worktree and pin the platform's own PlatformIO Core.
   check [--fast|--full] Run the checks CI would run, locally. Default: format,
                         host tests (Release and sanitizers) and the X4 Pro build.
-                        --fast: format and Release host tests only.
+                        --fast: format and Release host tests only; not enough
+                        for sync-publish.
                         --full: adds cppcheck and every firmware target CI builds.
   pr [gh pr create options]
                         Push the current task branch to the fork and open a pull
@@ -55,7 +56,9 @@ Usage: scripts/fork-workflow.sh <command>
                         remove this worktree by itself. Explicit cleanup only.
   sync-publish <commit> Make <commit> (a validated rebase of develop onto
                         official/develop) the new develop and force-push it with
-                        a lease. Not for task work; that goes through `pr`.
+                        a lease. Needs a passed `check` of the same tree in this
+                        worktree (CROSSPOINT_SYNC_UNCHECKED=1 skips that). Not
+                        for task work; that goes through `pr`.
 EOF
 }
 
@@ -248,7 +251,7 @@ host_tests() {
 }
 
 cmd_check() {
-  local mode=${1:-default} dir failed=0 pinned=0 env
+  local mode=${1:-default} dir failed=0 pinned=0 env tree
   case "$mode" in
     default | --fast | --full) ;;
     *) die "usage: check [--fast|--full]" ;;
@@ -260,6 +263,7 @@ cmd_check() {
   dir=$(ci_dir)
   mkdir -p "$dir"
   prepare_submodules >"$dir/prepare.log" 2>&1 || die "could not check out the submodules (see $dir/prepare.log)"
+  tree=$(git rev-parse "HEAD^{tree}")
   echo "checking $(git rev-parse --short HEAD) in $(pwd); logs in $dir"
 
   # The formatter rewrites files, so it needs a clean tree to compare against.
@@ -290,6 +294,8 @@ cmd_check() {
     fi
   fi
   [ "$failed" -eq 0 ] || die "checks failed"
+  # sync-publish accepts only a tree recorded here.
+  [ "$mode" = --fast ] || echo "$tree" >"$dir/passed-tree"
   echo "all checks passed"
 }
 
@@ -404,6 +410,9 @@ cmd_sync_publish() {
     die "$1 does not contain $OFFICIAL_REMOTE/$BASE_BRANCH ($(git rev-parse --short "$official_tip"))"
   [ "$(git rev-list --count --merges "$official_tip..$candidate")" -eq 0 ] ||
     die "$1 has merge commits above $OFFICIAL_REMOTE/$BASE_BRANCH"
+  [ "${CROSSPOINT_SYNC_UNCHECKED:-}" = 1 ] ||
+    [ "$(cat "$(ci_dir)/passed-tree" 2>/dev/null)" = "$(git rev-parse "$candidate^{tree}")" ] ||
+    die "$1 has not passed 'check' in this worktree (for a sync the build and tests do not read, set CROSSPOINT_SYNC_UNCHECKED=1)"
 
   # A pull request merged after the rebase started is not in the candidate, and
   # the force push would drop it. Subjects survive a rebase; a patch dropped or
