@@ -26,6 +26,8 @@ fi
 CROSSINK_REMOTE="crossink"
 CROSSINK_URL="https://github.com/uxjulia/CrossInk.git"
 # The build matrix of .github/workflows/ci.yml, for check --full.
+# metalio_eink4_plus is left out: it needs PlatformIO Core 6.2, and the other
+# targets need the pinned 6.1.19.
 CI_ENVS="default sticky x4pro x4c papermono metalio_eink4 eego_a4 picco onepage ws397 m5paper_v11 lilygo_t5s3 papers3"
 
 die() {
@@ -222,15 +224,12 @@ cmd_prepare() {
 }
 
 run_step() {
-  local name=$1 log=$2
+  local name=$1 log=$2 result=ok
   shift 2
-  printf '%-28s ' "$name"
-  if "$@" >"$log" 2>&1; then
-    echo "ok"
-  else
-    echo "FAILED (see $log)"
-    return 1
-  fi
+  "$@" >"$log" 2>&1 || result="FAILED (see $log)"
+  # One write per step: steps that run side by side must not mix their lines.
+  printf '%-28s %s\n' "$name" "$result"
+  [ "$result" = ok ]
 }
 
 # These run inside `if`, where `set -e` is off, so each step is chained.
@@ -246,12 +245,15 @@ host_tests() {
     cmake -S test -B "$dir" -DCMAKE_BUILD_TYPE=Release || return 1
   fi
   cmake --build "$dir" -j 8 || return 1
+  # Some fixtures use fixed names in the temporary directory, and the Release and
+  # sanitizer runs overlap.
+  mkdir -p "$dir/tmp" || return 1
   # GlyphRasterParity takes about 70 s under the sanitizers.
-  UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ctest --test-dir "$dir" --output-on-failure --timeout 180 -j 8
+  TMPDIR="$dir/tmp" UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ctest --test-dir "$dir" --output-on-failure --timeout 180 -j 8
 }
 
 cmd_check() {
-  local mode=${1:-default} dir failed=0 pinned=0 env tree
+  local mode=${1:-default} dir failed=0 pinned=0 env tree pid pids=()
   case "$mode" in
     default | --fast | --full) ;;
     *) die "usage: check [--fast|--full]" ;;
@@ -273,18 +275,35 @@ cmd_check() {
   else
     run_step "format" "$dir/format.log" format_check || failed=1
   fi
-  run_step "host tests (Release)" "$dir/tests-release.log" host_tests "$dir/tests-release" OFF || failed=1
+  # A failed pin can leave penv without a Core, so the builds wait for it.
   if [ "$mode" != --fast ]; then
-    run_step "host tests (sanitizers)" "$dir/tests-sanitizers.log" host_tests "$dir/tests-sanitizers" ON || failed=1
-    # A failed pin can leave penv without a Core, so the builds wait for it.
     if run_step "platform core" "$dir/platform-core.log" pin_platform_core; then
       pinned=1
-      run_step "build x4pro-gh_release" "$dir/build-x4pro-gh_release.log" pio run -e x4pro-gh_release || failed=1
     else
       echo "firmware builds              skipped: platform core failed"
       failed=1
     fi
   fi
+  # Separate build directories, so these run side by side. The build yields to
+  # the tests, which have time limits. Job control puts each step in its own
+  # process group, so an interrupted check can stop all of it.
+  set -m
+  run_step "host tests (Release)" "$dir/tests-release.log" host_tests "$dir/tests-release" OFF </dev/null &
+  pids+=($!)
+  if [ "$mode" != --fast ]; then
+    run_step "host tests (sanitizers)" "$dir/tests-sanitizers.log" host_tests "$dir/tests-sanitizers" ON </dev/null &
+    pids+=($!)
+  fi
+  if [ "$pinned" -eq 1 ]; then
+    run_step "build x4pro-gh_release" "$dir/build-x4pro-gh_release.log" nice pio run -e x4pro-gh_release </dev/null &
+    pids+=($!)
+  fi
+  set +m
+  trap 'for pid in "${pids[@]}"; do kill -- "-$pid" 2>/dev/null || true; done; exit 130' INT TERM
+  for pid in "${pids[@]}"; do
+    wait "$pid" || failed=1
+  done
+  trap - INT TERM
   if [ "$mode" = --full ]; then
     run_step "cppcheck" "$dir/cppcheck.log" pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high || failed=1
     if [ "$pinned" -eq 1 ]; then
