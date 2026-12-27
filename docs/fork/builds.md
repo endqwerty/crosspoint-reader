@@ -13,11 +13,13 @@ to the X4 Pro and any specific upstream-compatibility risk in the diff:
 - `scripts/fork-workflow.sh check`: formatting (the whole tree through
   `bin/clang-format-fix`, then no diff), host tests in Release and under the
   sanitizers, and the `x4pro-gh_release` firmware build. Use it for every change
-  to source, tests or build files.
-- `check --full` adds `pio check` (cppcheck) and every firmware target in the
+  to source, tests or build files. The two test runs and the firmware build run
+  side by side.
+- `check --full` adds `pio check` (cppcheck) and the firmware targets in the
   build matrix of `.github/workflows/ci.yml` (`CI_ENVS` in the script; keep the
-  two in step), besides `x4pro-gh_release`. This is an optional
-  compatibility matrix, not the default gate for shared changes or upstream
+  two in step). It skips `metalio_eink4_plus`, which needs PlatformIO Core 6.2
+  while the rest need the pinned 6.1.19. This is an optional compatibility
+  matrix, not the default gate for shared changes or upstream
   syncs. Use it only when a concrete compatibility risk warrants all targets;
   otherwise run only the relevant additional `pio run -e <target>` builds.
   Run `pio check` separately when static analysis is needed without the matrix.
