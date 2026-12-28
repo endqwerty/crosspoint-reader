@@ -5,6 +5,7 @@
 #include <XmlParserUtils.h>
 
 #include "Epub/BookMetadataCache.h"
+#include "Epub/VisibleTextUtils.h"
 
 bool TocNavParser::setup() {
   parser = XML_ParserCreate(nullptr);
@@ -16,6 +17,8 @@ bool TocNavParser::setup() {
   XML_SetUserData(parser, this);
   XML_SetElementHandler(parser, startElement, endElement);
   XML_SetCharacterDataHandler(parser, characterData);
+  XML_SetDefaultHandler(parser, entityReference);
+  XML_SetSkipUndeclaredEntities(parser, XML_TRUE);
   return true;
 }
 
@@ -118,6 +121,11 @@ void XMLCALL TocNavParser::characterData(void* userData, const XML_Char* s, cons
   if (self->state == IN_ANCHOR) {
     self->currentLabel.append(s, len);
   }
+}
+
+void XMLCALL TocNavParser::entityReference(void* userData, const XML_Char* s, const int len) {
+  const auto text = VisibleTextUtils::entityText(s, len);
+  if (!text.empty()) characterData(userData, text.data(), static_cast<int>(text.size()));
 }
 
 void XMLCALL TocNavParser::endElement(void* userData, const XML_Char* name) {

@@ -79,6 +79,42 @@ TEST_P(MetadataStreaming, NcxPreservesNestedLongLabelsAndResolvedLinks) {
   EXPECT_EQ(cache.toc[1].href, "OPS/Navigation/second.xhtml");
   EXPECT_EQ(cache.toc[1].depth, 2);
 }
+TEST_P(MetadataStreaming, NavLabelsKeepNamedEntities) {
+  const std::string body =
+      "<html xmlns:epub='urn:epub'><body><nav epub:type='toc'><ol>"
+      "<li><a href='a.xhtml'>A&nbsp;B caf&eacute; &unknown;</a></li><li><a href='b.xhtml'>&mdash;</a></li>"
+      "</ol></nav></body></html>";
+  const std::string base = "OPS/";
+  for (const std::string doctype : {"", "<!DOCTYPE html>", "<!DOCTYPE html PUBLIC 'x' 'xhtml11.dtd'>",
+                                    "<!DOCTYPE html [<!ENTITY nbsp '&#160;'>]>"}) {
+    SCOPED_TRACE(doctype);
+    const std::string xml = doctype + body;
+    BookMetadataCache cache;
+    TocNavParser parser(base, xml.size(), &cache);
+    feed(parser, xml, GetParam());
+    ASSERT_EQ(cache.toc.size(), 2U);
+    EXPECT_EQ(cache.toc[0].title, "A\u00A0B café &unknown;");
+    EXPECT_EQ(cache.toc[1].title, "—");
+  }
+}
+TEST_P(MetadataStreaming, NcxLabelsKeepNamedEntities) {
+  const std::string body =
+      "<ncx><navMap><navPoint><navLabel><text>A&nbsp;B caf&eacute; &unknown;</text></navLabel>"
+      "<content src='a.xhtml'/></navPoint><navPoint><navLabel><text>&mdash;</text></navLabel>"
+      "<content src='b.xhtml'/></navPoint></navMap></ncx>";
+  const std::string base = "OPS/";
+  for (const std::string doctype :
+       {"", "<!DOCTYPE ncx PUBLIC 'x' 'ncx-2005-1.dtd'>", "<!DOCTYPE ncx [<!ENTITY nbsp '&#160;'>]>"}) {
+    SCOPED_TRACE(doctype);
+    const std::string xml = doctype + body;
+    BookMetadataCache cache;
+    TocNcxParser parser(base, xml.size(), &cache);
+    feed(parser, xml, GetParam());
+    ASSERT_EQ(cache.toc.size(), 2U);
+    EXPECT_EQ(cache.toc[0].title, "A\u00A0B café &unknown;");
+    EXPECT_EQ(cache.toc[1].title, "—");
+  }
+}
 INSTANTIATE_TEST_SUITE_P(ChunkSizes, MetadataStreaming, testing::Values(1, 17, 1024, 2048));
 
 TEST(MetadataStreamingFailure, MalformedXmlStopsAllMetadataParsers) {
