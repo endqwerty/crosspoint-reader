@@ -3,6 +3,7 @@ add_executable(ContentOpfParserTest
   EncryptionManifestProbeTest.cpp
   MetadataStreamingTest.cpp
   ${REPO_ROOT}/lib/Epub/Epub/parsers/ContainerParser.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
   ${REPO_ROOT}/lib/Epub/Epub/parsers/TocNavParser.cpp
   ${REPO_ROOT}/lib/Epub/Epub/parsers/TocNcxParser.cpp
   ${REPO_ROOT}/lib/FsHelpers/FsHelpers.cpp
@@ -12,6 +13,7 @@ add_executable(ContentOpfParserTest
 
 target_include_directories(ContentOpfParserTest PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs
+  ${REPO_ROOT}/lib/Epub
   ${REPO_ROOT}/lib/FsHelpers
   ${REPO_ROOT}/lib/Memory
   ${REPO_ROOT}/lib/Utf8

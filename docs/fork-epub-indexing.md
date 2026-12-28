@@ -71,6 +71,15 @@ unbuffered fallback), and may reread the spine and flush discarded entries.
 The fix applies when metadata is rebuilt; already indexed books keep their caches.
 The unmerged sparse-nav selection heuristic of PR #2603 is not adopted.
 
+Both parsers keep named HTML entities in labels (`&nbsp;`, `&mdash;`), whatever
+the DOCTYPE, using the chapter parser's entity table; a name outside that table
+stays as written, even when the file declares it. Before 2026-12-28 such an entity
+failed the whole nav or NCX when the file had no DOCTYPE or only `<!DOCTYPE html>`,
+and vanished from the label when the DOCTYPE named an external DTD. An entity inside
+an `href` is still dropped, so that entry opens nothing; a nav like that used to
+fail and leave the choice to the NCX. `book.bin` keeps its version, so a book
+indexed earlier shows the fix after **Delete Book Cache**.
+
 A TOC entry whose href matches no spine item keeps spine index -1. Calibre
 replaces a book's cover page with its titlepage but keeps the NCX "Cover" entry
 to the removed file (117 of the 750 books in the library scan). In the chapter
