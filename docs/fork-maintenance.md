@@ -370,16 +370,20 @@ subsequent imports carry their validation in the task issue and pull request.
   the section cache version is 88 here (85 upstream), and one test callback
   returns a value, as the fork's layout callback requires. Drop the
   fork's copy when upstream merges it.
-- `#4996` (2026-12-27, open upstream, head `92fc2390`): a chapter with a named
-  HTML entity such as `&nbsp;` opens without a DOCTYPE, or with
+- `#4996` (2026-12-27, head `92fc2390`; closed unmerged the same day): a chapter
+  with a named HTML entity such as `&nbsp;` opens without a DOCTYPE, or with
   `<!DOCTYPE html>`, instead of failing to index. The patch to the vendored
   Expat is unchanged; the host tests already build that Expat, so its test
   build changes were not needed. The fork's in-book search turns the same
   switch on, for entities in attributes. Search still refuses a DOCTYPE with
-  declarations of its own (`<!DOCTYPE html [...]>`), which the reader opens. A
-  `nav.xhtml` table of contents with such an entity still fails to parse. When
-  upstream merges it, drop the fork's copy but keep the line in
-  `EpubSearch.cpp`.
+  declarations of its own (`<!DOCTYPE html [...]>`), which the reader opens.
+  Since 2026-12-28 the fork's nav and NCX parsers turn it on too and keep the
+  entity's text in the label ([fork-epub-indexing.md](fork-epub-indexing.md#toc-selection-and-fallback)).
+  Known limit: an entity inside an attribute is dropped, so the IDs
+  `caf&eacute;` and `caf` become the same link target. The maintainer wants
+  Expat to never report an undeclared entity, with no switch. When upstream
+  merges that, drop the Expat patch and the `XML_SetSkipUndeclaredEntities`
+  calls, and keep the TOC label handlers unless upstream has its own.
 
 The fork's own fix for bookmarks matching the neighbouring chapter's edge page
 (2026-12-23) covers the reported case of upstream `#4941`, which is still under

@@ -13,6 +13,7 @@ add_executable(EpubIndexingTest EpubIndexingTest.cpp XmlAllocationFaults.cpp
   ${REPO_ROOT}/lib/Utf8/Utf8.cpp
   ${REPO_ROOT}/lib/Epub/Epub/BookMetadataCache.cpp
   ${REPO_ROOT}/lib/Epub/Epub/parsers/ContentOpfParser.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
   ${REPO_ROOT}/lib/Epub/Epub/parsers/TocNavParser.cpp
   ${REPO_ROOT}/lib/Epub/Epub/parsers/TocNcxParser.cpp)
 target_compile_definitions(EpubIndexingTest PRIVATE XML_ParserCreate=testXmlParserCreate)
