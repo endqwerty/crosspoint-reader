@@ -371,6 +371,59 @@ TEST(ReaderIncremental, ExplicitOffsetJumpStillTakesLastPageAtOffset) {
   EXPECT_EQ(reader.section->currentPage, 7);
 }
 
+// Back to a chapter that was already laid out again after a font change.
+TEST(ReaderIncremental, CachedChapterOpensAtTheRememberedTextNotTheOldPageNumber) {
+  for (const auto cache : {IncrementalStorage::Cache::Complete, IncrementalStorage::Cache::Partial}) {
+    EpubReaderActivity reader;
+    reader.storage.cache = cache;
+    reader.storage.cachedPages = 80;
+    reader.cachedVisibleTextOffset = 6000;
+    reader.cachedChapterTotalPageCount = 50;
+    reader.nextPageNumber = 42;
+    reader.renderBook();
+    EXPECT_EQ(reader.renderedPage, 60);
+    EXPECT_EQ(reader.savedPage, 60);
+    EXPECT_EQ(reader.storage.buildsStarted, 0);
+    EXPECT_FALSE(reader.cachedVisibleTextOffset);
+    EXPECT_FALSE(reader.pendingPageJump);
+  }
+}
+
+TEST(ReaderIncremental, CachedChapterKeepsASavedImageOnlyPageAtItsOffset) {
+  EpubReaderActivity reader;
+  reader.storage.cache = IncrementalStorage::Cache::Complete;
+  reader.storage.pagesAtOffset = 3;
+  reader.cachedVisibleTextOffset = 500;
+  reader.nextPageNumber = 6;
+  reader.renderBook();
+  EXPECT_EQ(reader.renderedPage, 6);
+}
+
+TEST(ReaderIncremental, TextNearTheEndOfAPartialShowsWithoutLayingItOutAgain) {
+  EpubReaderActivity reader;
+  reader.storage.cache = IncrementalStorage::Cache::Partial;
+  reader.storage.cachedPages = 80;
+  reader.cachedVisibleTextOffset = 7900;
+  reader.nextPageNumber = 79;
+  reader.renderBook();
+  EXPECT_EQ(reader.renderedPage, 79);
+  EXPECT_EQ(reader.storage.pagesBuilt, 0);
+}
+
+// Also how a search result or a synced position opens.
+TEST(ReaderIncremental, TextPastAPartialIsBuiltInsteadOfShowingTheOldPageNumber) {
+  for (const bool explicitJump : {false, true}) {
+    EpubReaderActivity reader;
+    reader.storage.cache = IncrementalStorage::Cache::Partial;
+    reader.storage.cachedPages = 40;
+    (explicitJump ? reader.pendingOffsetJump : reader.cachedVisibleTextOffset) = 6000;
+    reader.nextPageNumber = explicitJump ? 0 : 10;
+    reader.renderBook();
+    EXPECT_EQ(reader.storage.buildsStarted, 1);
+    EXPECT_EQ(reader.renderedPage, 60);
+  }
+}
+
 TEST(ReaderIncremental, CachedTtfChapterDoesNotReleaseResidentCaches) {
   EpubReaderActivity reader;
   reader.renderer.ttfFonts[ReaderRenderSpec{}.fontId] = 0;

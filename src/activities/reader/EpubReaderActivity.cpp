@@ -2110,17 +2110,27 @@ void EpubReaderActivity::renderBook() {
     partialRebuildStartFailed = false;
 
     const bool cacheLoaded = section->loadSectionFile(renderSpec);
-    if (cacheLoaded) {
-      cachedChapterTotalPageCount = 0;
-      cachedVisibleTextOffset.reset();
-    }
     const bool cacheComplete = cacheLoaded && !section->isPartial();
     const bool explicitOffsetJump = pendingOffsetJump.has_value();
-    const std::optional<uint32_t> offsetJump = explicitOffsetJump ? pendingOffsetJump
-                                               : (pendingPageJump.has_value() || hasPendingSectionJump() ||
-                                                  !pendingAnchor.empty() || currentSpineIndex != cachedSpineIndex)
-                                                   ? std::nullopt
-                                                   : cachedVisibleTextOffset;
+    std::optional<uint32_t> offsetJump = explicitOffsetJump ? pendingOffsetJump
+                                         : (pendingPageJump.has_value() || hasPendingSectionJump() ||
+                                            !pendingAnchor.empty() || currentSpineIndex != cachedSpineIndex)
+                                             ? std::nullopt
+                                             : cachedVisibleTextOffset;
+    const auto findOffsetPage = [&] {
+      return explicitOffsetJump ? section->getPageForVisibleTextOffset(*offsetJump)
+                                : section->getResumePageForVisibleTextOffset(*offsetJump, nextPageNumber);
+    };
+    if (cacheLoaded) {
+      clearDeferredReposition();
+      if (offsetJump) {
+        // The cache can be of a newer layout than nextPageNumber: Back after a font change.
+        if (const auto page = findOffsetPage()) {
+          pendingPageJump = *page;
+          offsetJump.reset();
+        }
+      }
+    }
     if (!cacheComplete) {
       if (section->isPartial()) {
         LOG_DBG("ERS", "Partial cache found (%d pages), resuming build...", section->pageCount);
@@ -2131,7 +2141,7 @@ void EpubReaderActivity::renderBook() {
       const int target = pendingPageJump.has_value() ? *pendingPageJump : (nextPageNumber < 0 ? 0 : nextPageNumber);
       const bool anchorJump = !pendingAnchor.empty();
 
-      if (section->isPartial() && !hasPendingSectionJump() &&
+      if (section->isPartial() && !hasPendingSectionJump() && !offsetJump &&
           (anchorJump ? section->getPageForAnchor(pendingAnchor).has_value()
                       : target + PARTIAL_REBUILD_START_MARGIN < static_cast<int>(section->pageCount))) {
         LOG_DBG("ERS", "Partial covers target %d of %d; deferring extension build", target, section->pageCount);
@@ -2216,9 +2226,7 @@ void EpubReaderActivity::renderBook() {
     }
 
     if (offsetJump.has_value()) {
-      if (const auto offsetPage = explicitOffsetJump
-                                      ? section->getPageForVisibleTextOffset(*offsetJump)
-                                      : section->getResumePageForVisibleTextOffset(*offsetJump, section->currentPage)) {
+      if (const auto offsetPage = findOffsetPage()) {
         section->currentPage = *offsetPage;
         clearDeferredReposition();
       }
@@ -3962,8 +3970,8 @@ void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const Reader
 }
 
 void EpubReaderActivity::saveLinkStack() const {
-  // [depth] then depth x (spine u16 LE, page u16 LE)
-  uint8_t data[1 + ReaderNavigationHistory::CAPACITY * 4];
+  // [depth] then depth x (spine u16 LE, page u16 LE, visible text offset u32 LE)
+  uint8_t data[1 + ReaderNavigationHistory::CAPACITY * ReaderNavigationHistory::ENTRY_BYTES];
   size_t size = 0;
   const int depth = navigationHistory.size();
   data[size++] = static_cast<uint8_t>(depth);
@@ -3973,6 +3981,8 @@ void EpubReaderActivity::saveLinkStack() const {
     data[size++] = (pos.spineIndex >> 8) & 0xFF;
     data[size++] = pos.pageNumber & 0xFF;
     data[size++] = (pos.pageNumber >> 8) & 0xFF;
+    const uint32_t offset = pos.visibleTextOffset.value_or(ReaderNavigationHistory::NO_TEXT_OFFSET);
+    for (int shift = 0; shift < 32; shift += 8) data[size++] = (offset >> shift) & 0xFF;
   }
   HalFile f;
   if (!Storage.openFileForWrite("ERS", epub->getCachePath() + "/links.bin", f)) return;
@@ -3984,20 +3994,32 @@ void EpubReaderActivity::loadLinkStack() {
   if (!Storage.exists(path.c_str())) return;
   {
     HalFile f;
-    uint8_t data[1 + ReaderNavigationHistory::CAPACITY * 4];
+    uint8_t data[1 + ReaderNavigationHistory::CAPACITY * ReaderNavigationHistory::ENTRY_BYTES];
     if (Storage.openFileForRead("ERS", path, f)) {
       const int size = f.read(data, sizeof(data));
       const int depth = size > 0 ? data[0] : 0;
-      if (depth >= 1 && depth <= ReaderNavigationHistory::CAPACITY && size == 1 + depth * 4) {
+      const bool hasOffsets = size == 1 + depth * ReaderNavigationHistory::ENTRY_BYTES;
+      const int entryBytes =
+          hasOffsets ? ReaderNavigationHistory::ENTRY_BYTES : ReaderNavigationHistory::PAGE_ONLY_ENTRY_BYTES;
+      if (depth >= 1 && depth <= ReaderNavigationHistory::CAPACITY && size == 1 + depth * entryBytes) {
         const int spineCount = epub->getSpineItemsCount();
         bool valid = true;
-        for (int i = 0; i < depth; i++) valid = valid && (data[1 + i * 4] | (data[2 + i * 4] << 8)) < spineCount;
+        for (int i = 0; i < depth; i++) {
+          const uint8_t* p = data + 1 + i * entryBytes;
+          valid = valid && (p[0] | (p[1] << 8)) < spineCount;
+        }
         if (valid) {
-          // The file holds only spine and page, so restored entries are plain link returns.
+          // The file has no jump kind, so restored entries are plain link returns.
           navigationHistory.clear();
           for (int i = 0; i < depth; i++) {
-            const uint8_t* p = data + 1 + i * 4;
-            navigationHistory.push(p[0] | (p[1] << 8), p[2] | (p[3] << 8), ReaderNavigationHistory::Jump::Link);
+            const uint8_t* p = data + 1 + i * entryBytes;
+            std::optional<uint32_t> offset;
+            if (hasOffsets) {
+              const uint32_t stored = p[4] | (p[5] << 8) | (p[6] << 16) | (static_cast<uint32_t>(p[7]) << 24);
+              if (stored != ReaderNavigationHistory::NO_TEXT_OFFSET) offset = stored;
+            }
+            navigationHistory.push(p[0] | (p[1] << 8), p[2] | (p[3] << 8), ReaderNavigationHistory::Jump::Link, 0,
+                                   offset);
           }
           LOG_DBG("ERS", "Loaded link stack, depth %d", depth);
         }

@@ -11,7 +11,7 @@ crosspoint_extract_functions(pending_jump ${READER_SOURCE} "bool EpubReaderActiv
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ReaderRecoveryProduction.cpp
   "#include \"ReaderRecoveryFixture.h\"\n${deferred_position}\n${position_info}\n${pending_jump}\n"
   "void EpubReaderActivity::renderAttempt() {\n${page_attempt}\n}\n"
-  "void EpubReaderActivity::resumeSection() {\n section = std::make_unique<RecoverySection>(storage);\n {\n${offset_selection}\n${resume_position}\napplyDeferredReposition();\n}\n")
+  "void EpubReaderActivity::resumeSection() {\n section = std::make_unique<RecoverySection>(storage);\n {\n const bool cacheLoaded = false;\n${offset_selection}\n${resume_position}\napplyDeferredReposition();\n}\n")
 add_executable(ReaderPageRecoveryTest ReaderPageRecoveryTest.cpp ${CMAKE_CURRENT_BINARY_DIR}/ReaderRecoveryProduction.cpp)
 target_include_directories(ReaderPageRecoveryTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${REPO_ROOT}/src/activities/reader)
 target_link_libraries(ReaderPageRecoveryTest PRIVATE GTest::gtest_main)
