@@ -25,7 +25,7 @@ TEST_F(ReaderLinkNavigationTest, LinkThenOrdinaryReadingKeepsViewedProgressAndSa
   EXPECT_EQ(reader.savedSpine, 12);
   EXPECT_EQ(reader.savedPage, 7);
   EXPECT_EQ(Storage.writtenPath, "/cache/links.bin");
-  EXPECT_EQ(Storage.written, (std::vector<uint8_t>{1, 2, 0, 4, 0}));
+  EXPECT_EQ(Storage.written, (std::vector<uint8_t>{1, 2, 0, 4, 0, 0xFF, 0xFF, 0xFF, 0xFF}));
 }
 
 TEST_F(ReaderLinkNavigationTest, EmptyHistoryDoesNotRestoreAPosition) {
@@ -45,7 +45,8 @@ TEST_F(ReaderLinkNavigationTest, NestedFootnotesKeepViewedProgressAndSaveEveryRe
   EXPECT_EQ(reader.saves, 1);
   EXPECT_EQ(reader.savedSpine, 10);
   EXPECT_EQ(reader.savedPage, 8);
-  EXPECT_EQ(Storage.written, (std::vector<uint8_t>{2, 2, 0, 4, 0, 10, 0, 5, 0}));
+  EXPECT_EQ(Storage.written,
+            (std::vector<uint8_t>{2, 2, 0, 4, 0, 0xD2, 0x04, 0, 0, 10, 0, 5, 0, 0xFF, 0xFF, 0xFF, 0xFF}));
 }
 
 TEST_F(ReaderLinkNavigationTest, NoteBackLinkToTheOriginEmptiesTheHistory) {
@@ -170,9 +171,38 @@ TEST_F(ReaderLinkNavigationTest, SavedBackStackIsRestoredOnceAsLinkReturns) {
   EXPECT_TRUE(reader.navigationHistory.empty());
 }
 
+TEST_F(ReaderLinkNavigationTest, SavedBackStackKeepsTheTextOffsetAcrossAReopen) {
+  reader.navigationHistory.push(2, 42, Jump::Link, 90, 0x89ABCDEF);
+  reader.navigationHistory.push(3, 1, Jump::Link, 90, 0);
+  reader.navigationHistory.push(4, 7, Jump::Footnote);
+  reader.saveLinkStack();
+  Storage.data = Storage.written;
+  Storage.available = true;
+  EpubReaderActivity reopened;
+  reopened.loadLinkStack();
+  ASSERT_EQ(reopened.navigationHistory.size(), 3);
+  reopened.restoreSavedPosition();
+  EXPECT_EQ(reopened.nextPageNumber, 7);
+  EXPECT_FALSE(reopened.cachedVisibleTextOffset);
+  reopened.restoreSavedPosition();
+  EXPECT_EQ(reopened.cachedVisibleTextOffset, 0u);
+  reopened.restoreSavedPosition();
+  EXPECT_EQ(reopened.currentSpineIndex, 2);
+  EXPECT_EQ(reopened.nextPageNumber, 42);
+  EXPECT_EQ(reopened.cachedSpineIndex, 2);
+  EXPECT_EQ(reopened.cachedVisibleTextOffset, 0x89ABCDEFu);
+}
+
 TEST_F(ReaderLinkNavigationTest, InvalidSavedBackStackIsDiscarded) {
-  const std::vector<std::vector<uint8_t>> payloads = {
-      {}, {0}, {1, 2, 0, 4}, {4, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0}, {1, 10, 0, 4, 0}, {2, 1, 0, 4, 0}};
+  const std::vector<std::vector<uint8_t>> payloads = {{},
+                                                      {0},
+                                                      {1, 2, 0, 4},
+                                                      {4, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0},
+                                                      {1, 10, 0, 4, 0},
+                                                      {2, 1, 0, 4, 0},
+                                                      {1, 2, 0, 4, 0, 0, 0, 0},
+                                                      {1, 10, 0, 4, 0, 0, 0, 0, 0},
+                                                      {2, 1, 0, 4, 0, 0, 0, 0, 0, 10, 0, 4, 0, 0, 0, 0, 0}};
   for (const auto& payload : payloads) {
     Storage = {};
     Storage.available = true;

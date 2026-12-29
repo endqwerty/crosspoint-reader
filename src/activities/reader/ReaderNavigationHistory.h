@@ -17,6 +17,10 @@ class ReaderNavigationHistory {
   };
 
   static constexpr int CAPACITY = 3;
+  // links.bin entries. Files from upstream and older builds have no text offset.
+  static constexpr int ENTRY_BYTES = 8;
+  static constexpr int PAGE_ONLY_ENTRY_BYTES = 4;
+  static constexpr uint32_t NO_TEXT_OFFSET = UINT32_MAX;
 
   bool empty() const { return count == 0; }
   int size() const { return count; }
