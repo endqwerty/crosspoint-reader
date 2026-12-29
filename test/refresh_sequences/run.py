@@ -2,6 +2,7 @@
 """Run recorded-bus workloads against unmodified production X4 Pro drivers."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -58,7 +59,8 @@ def main():
             'bool ucRecordVcomReading(EpdBus&, ucvcom::Window) { return true; }\n}\n')
         (root / "src/bus").mkdir(parents=True)
         shutil.copy2(stubs / "EpdBus.h", root / "src/bus/EpdBus.h")
-        for single in (True, False):
+
+        def build(single):
             exe = root / ("single" if single else "dual")
             command = shlex.split(os.environ.get("CXX", "c++"))
             command += ["-std=c++20", "-O2", "-Wall", "-Wextra", "-Wno-unused-parameter",
@@ -74,6 +76,11 @@ def main():
             command += [str(root / f"src/driver/{driver}Driver.cpp") for driver in DRIVERS]
             command += [str(root / "src/driver/UcVcomFake.cpp")]
             subprocess.run(command + ["-o", str(exe)], check=True)
+            return exe
+
+        with ThreadPoolExecutor() as pool:
+            executables = list(pool.map(build, (True, False)))
+        for exe in executables:
             result = subprocess.run([str(exe)], stdout=subprocess.PIPE, text=True, check=True)
             report["workloads"].extend(json.loads(line) for line in result.stdout.splitlines())
     report["status"] = "passed"

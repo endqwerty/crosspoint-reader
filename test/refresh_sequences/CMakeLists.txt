@@ -8,4 +8,4 @@ add_test(NAME RefreshSequences
     --report ${CMAKE_CURRENT_BINARY_DIR}/refresh-sequences.json
     ${REFRESH_SANITIZER_ARGS}
 )
-set_tests_properties(RefreshSequences PROPERTIES TIMEOUT 120)
+set_tests_properties(RefreshSequences PROPERTIES TIMEOUT 120 PROCESSORS 2)
