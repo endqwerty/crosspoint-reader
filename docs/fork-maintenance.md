@@ -367,7 +367,7 @@ subsequent imports carry their validation in the task issue and pull request.
 - `#4873` (2026-12-26, open upstream, head `0520ef45`): the first line of a
   hanging indent stays inside the text area when the 2em inset cap trimmed the
   margin it hangs into (timelines, glossaries). The code is unchanged;
-  the section cache version is 88 here (85 upstream), and one test callback
+  the section cache version is bumped here too, and one test callback
   returns a value, as the fork's layout callback requires. Drop the
   fork's copy when upstream merges it.
 - `#4996` (2026-12-27, head `92fc2390`; closed unmerged the same day): a chapter

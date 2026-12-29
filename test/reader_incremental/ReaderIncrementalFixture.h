@@ -283,10 +283,12 @@ struct Section {
   }
   // Pages [offset / 100, offset / 100 + pagesAtOffset) start at the same offset, as
   // consecutive image-only pages do. As in Section, a running build knows only the pages
-  // laid out so far, and the plain lookup returns the last known page at the offset.
+  // laid out so far, and the plain lookup returns the last known page at the offset. A partial
+  // cache does not know offsets past its last page.
   std::optional<uint16_t> getPageForVisibleTextOffset(uint32_t offset) const {
     int page = static_cast<int>(offset / 100) + storage.pagesAtOffset - 1;
     if (building) page = std::min(page, built - 1);
+    if (partial && !building && offset > static_cast<uint32_t>(pageCount - 1) * 100) return std::nullopt;
     if (page < 0) return std::nullopt;
     return page;
   }
