@@ -257,13 +257,16 @@ upstream display behavior. See `fork-storage-display.md`.
   from a note stay in the excursion, except a link back to a page a recorded
   jump started from (below); Back unwinds each remaining destination.
 - The Back destinations outlive the reader (sleep, home, KOReader sync) in the
-  book cache's `links.bin`, in upstream's format: a depth byte, then spine and
-  page as two little-endian `uint16` per entry. The file is written on exit only
+  book cache's `links.bin`: a depth byte, then spine and page as two
+  little-endian `uint16` and the page's visible-text offset as a `uint32` per
+  entry (`0xFFFFFFFF` when unknown). The file is written on exit only
   when history exists and is consumed (read, then removed) on the next open, so
-  an unclean shutdown cannot resurrect a stale stack. Restored entries are plain
-  link returns: the file has no jump kind, page count or text offset, so after a
-  reopen the Footnotes shortcut opens the list instead of returning, and a
-  return across a re-pagination lands on the saved page number.
+  an unclean shutdown cannot resurrect a stale stack. With the offset, Back
+  opens the page where the text of the link's page starts, also when the font or
+  margins changed after the reopen.
+  Restored entries are plain link returns: the file has no jump kind or page
+  count, so after a reopen the Footnotes shortcut opens the list instead of
+  returning.
 - The parser collects internal links for the Footnotes list without retaining
   `epub:type=noteref`, so the reader distinguishes the user's action (link tap vs
   Footnotes action), not a meaning guessed from link text or filenames.
@@ -290,8 +293,18 @@ upstream display behavior. See `fork-storage-display.md`.
   pressing it inside a footnote excursion returns to the origin. Cancelling the
   picker returns to the menu or page. The existing translated Footnotes label is
   used for both entry points.
-- `links.bin` is upstream's file; the fork adds no persistent format of its own
-  here.
+- `links.bin` is upstream's file plus the offset (2026-12-29), the fix proposed
+  in upstream issue `#5009`. The file size tells the two formats apart: upstream's
+  4-byte entries still load, without an offset. Firmware without the offset
+  ignores a file with one or two entries but can misread one with three, so a
+  downgrade can leave wrong Back destinations. When upstream fixes `#5009`, take
+  its format.
+- When a chapter opens from its cache, `renderBook()` turns a remembered or
+  requested text offset into a page of that cache. Upstream keeps the page number
+  there, which belongs to the old layout if the chapter was laid out again in
+  between (a note in the same chapter, then a font change, then Back). A partial
+  cache that ends before the offset is built on up to it, also for search results
+  and synced positions.
 
 ### Resume and percentage jumps
 
