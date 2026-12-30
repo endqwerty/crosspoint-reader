@@ -91,6 +91,19 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 88 (fork)
+
+The byte layout is unchanged from version 87. An EPUB image with both a CSS
+width and a CSS height now fits inside that box and keeps its proportions
+instead of stretching to it. Image `width` and `height` also accept `vh`
+and `vw`. Version 88 rebuilds completed and partial sections; reading
+positions, bookmarks and Library metadata are preserved. The partial-section
+sentinel is 194.
+
+CSS cache version 25 (fork) stores two more length units than upstream's version
+24, only on image dimensions: viewport height (6) and viewport width (7). The
+record size is unchanged, and older CSS caches rebuild.
+
 ### Version 87 (fork)
 
 The byte layout is upstream version 86's, with the fork's pagebreak-marker
@@ -544,7 +557,7 @@ superscript, and subscript. The format also includes:
   on-disk order mirrors the in-RAM arena so the firmware reads a whole block
   payload with a single allocation and a single SD read
 
-ImHex pattern for completed Sections. This pattern accepts version 86 only and
+ImHex pattern for completed Sections. This pattern accepts version 87 only and
 rejects partial Sections marked `0xC4`.
 
 ```c++
