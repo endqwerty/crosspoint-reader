@@ -364,6 +364,12 @@ subsequent imports carry their validation in the task issue and pull request.
 - `#4933` (2026-12-23, open upstream, head `6b807369`): fewer multiplications
   and a row `memcpy()` when drawing EPUB JPEGs, with bit-identical pixels.
   Imported unchanged. Drop the fork's copy when upstream merges it.
+- `#5022` (2026-12-30, open upstream, head `ea15d171`): small text (`font-size:
+  0.75em`) in an SD-card font is drawn at its own size when PSRAM has room for
+  the font tables. The check looked only at internal RAM, so with a UI font from
+  the card the text could be drawn at the reader size over the next word.
+  Imported unchanged; the host test is the fork's. Drop the fork's copy when
+  upstream merges it.
 - `#4873` (2026-12-26, open upstream, head `0520ef45`): the first line of a
   hanging indent stays inside the text area when the 2em inset cap trimmed the
   margin it hangs into (timelines, glossaries). The code is unchanged;
