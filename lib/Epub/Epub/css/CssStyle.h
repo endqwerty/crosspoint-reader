@@ -5,8 +5,19 @@
 
 // Matches order of PARAGRAPH_ALIGNMENT in CrossPointSettings
 enum class CssTextAlign : uint8_t { Justify = 0, Left = 1, Center = 2, Right = 3, None = 4 };
+// Values are stored in the CSS rules cache.
 // Auto: only for image width/height, where it replaces the size of a less specific rule.
-enum class CssUnit : uint8_t { Pixels = 0, Em = 1, Rem = 2, Points = 3, Percent = 4, Auto = 5 };
+// ViewportHeight and ViewportWidth: only for image width/height.
+enum class CssUnit : uint8_t {
+  Pixels = 0,
+  Em = 1,
+  Rem = 2,
+  Points = 3,
+  Percent = 4,
+  Auto = 5,
+  ViewportHeight = 6,
+  ViewportWidth = 7
+};
 enum class CssTextDirection : uint8_t { Ltr = 0, Rtl = 1 };
 
 // Represents a CSS length value with its unit, allowing deferred resolution to pixels
@@ -37,6 +48,14 @@ struct CssLength {
       default:
         return value;
     }
+  }
+
+  // Image dimensions can use either viewport axis independently of the percentage base.
+  [[nodiscard]] float toImagePixels(const float emSize, const float percentBase, const float viewportWidth,
+                                    const float viewportHeight) const {
+    if (unit == CssUnit::ViewportHeight) return value * viewportHeight / 100.0f;
+    if (unit == CssUnit::ViewportWidth) return value * viewportWidth / 100.0f;
+    return toPixels(emSize, percentBase);
   }
 
   // Resolve to int16_t pixels (for BlockStyle fields)

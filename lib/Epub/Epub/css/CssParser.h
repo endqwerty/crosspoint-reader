@@ -72,8 +72,9 @@ class CssParser {
     Invalid,
   };
 
-  // Bump when CSS cache format or rules change; section caches are invalidated when this changes
-  static constexpr uint8_t CSS_CACHE_VERSION = 24;
+  // Bump when CSS cache format or rules change; section caches are invalidated when this changes.
+  // Fork v25: upstream v24 plus vh and vw image sizes.
+  static constexpr uint8_t CSS_CACHE_VERSION = 25;
 
   explicit CssParser(std::string cachePath) : cachePath(std::move(cachePath)) {}
   ~CssParser() = default;
@@ -282,6 +283,7 @@ class CssParser {
   static CssLength interpretLength(std::string_view val);
   static bool tryInterpretImageSize(std::string_view val, CssLength& out);
   static bool tryInterpretFontSize(std::string_view val, CssLength& out);
-  /** Returns true only when a numeric length was parsed (e.g. 2em, 50%). False for auto/inherit/initial. */
-  static bool tryInterpretLength(std::string_view val, CssLength& out);
+  /** Returns true only when a numeric length was parsed (e.g. 2em, 50%). False for auto/inherit/initial.
+   *  Image dimensions also accept vh and vw. */
+  static bool tryInterpretLength(std::string_view val, CssLength& out, bool imageDimension = false);
 };
