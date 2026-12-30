@@ -553,6 +553,45 @@ TEST_F(CssParserTest, ParsesTextTransformThroughCache) {
   EXPECT_EQ(reader.resolveStyle("span", "bogus").textTransform, CssTextTransform::Uppercase);
 }
 
+TEST_F(CssParserTest, ImageDimensionsResolveViewportUnits) {
+  const CssStyle style = CssParser::parseInlineStyle("height: 90vh; width: 50VW");
+  ASSERT_TRUE(style.hasImageHeight());
+  ASSERT_TRUE(style.hasImageWidth());
+  EXPECT_EQ(style.imageHeight.unit, CssUnit::ViewportHeight);
+  EXPECT_EQ(style.imageWidth.unit, CssUnit::ViewportWidth);
+  EXPECT_FLOAT_EQ(style.imageHeight.toImagePixels(16, 400, 480, 800), 720);
+  EXPECT_FLOAT_EQ(style.imageWidth.toImagePixels(16, 400, 480, 800), 240);
+
+  const CssStyle margin = CssParser::parseInlineStyle("margin-top: 10vh");
+  EXPECT_EQ(margin.marginTop.unit, CssUnit::Pixels);
+}
+
+TEST_F(CssParserTest, CacheRoundTripsViewportAndAutoImageDimensions) {
+  CssParser writer(cachePath());
+  ASSERT_EQ(loadCss(writer,
+                    "img { height: 20px; width: 100%; }\n"
+                    ".chapter img { height: 90vh; width: auto; }\n"
+                    ".cover img { height: auto; width: 50vw; }\n"),
+            CssParser::ParseResult::Complete);
+  ASSERT_TRUE(writer.saveToCache(true));
+
+  CssParser reader(cachePath());
+  ASSERT_EQ(reader.loadFromCache(), CssParser::CacheLoadResult::Complete);
+  const CssAncestor chapterAncestors[] = {CssParser::makeAncestor("section", "chapter", "")};
+  const CssStyle chapter = reader.resolveStyle("img", "", "", chapterAncestors, 1);
+  ASSERT_TRUE(chapter.hasImageHeight());
+  EXPECT_EQ(chapter.imageHeight.unit, CssUnit::ViewportHeight);
+  EXPECT_FLOAT_EQ(chapter.imageHeight.toImagePixels(16, 800, 480, 800), 720);
+  EXPECT_FALSE(chapter.hasImageWidth());
+
+  const CssAncestor coverAncestors[] = {CssParser::makeAncestor("section", "cover", "")};
+  const CssStyle cover = reader.resolveStyle("img", "", "", coverAncestors, 1);
+  ASSERT_TRUE(cover.hasImageWidth());
+  EXPECT_EQ(cover.imageWidth.unit, CssUnit::ViewportWidth);
+  EXPECT_FLOAT_EQ(cover.imageWidth.toImagePixels(16, 400, 480, 800), 240);
+  EXPECT_FALSE(cover.hasImageHeight());
+}
+
 TEST_F(CssParserTest, ParsesSmallCapsAndForcedPageBreaks) {
   CssParser writer(cachePath());
   ASSERT_EQ(loadCss(writer,
