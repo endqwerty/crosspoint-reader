@@ -2351,7 +2351,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
                 if (self->currentTextBlock && self->currentTextBlock->isEmpty()) {
                   imageSpacing = self->currentTextBlock->getBlockStyle();
                   if (self->blockStyleStack.size() > 1) {
-                    imageMarginBottom = self->blockStyleStack.back().bottomInset();
+                    imageMarginBottom = std::max(0, self->blockStyleStack.back().bottomInset());
                   }
                 }
 

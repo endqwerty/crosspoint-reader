@@ -371,6 +371,9 @@ subsequent imports carry their validation in the task issue and pull request.
   section version 87 is the fork's 91. Drop the fork's copy when upstream
   merges it, but keep the section version at 91 or higher, and raise it if the
   merged code differs from this head.
+  A separate fork fix (`std::max(0, ...)` on the image's bottom
+  margin) stays unless upstream has it too: a negative margin there let an image
+  run off the page.
 - `#5022` (2026-12-30, open upstream, head `ea15d171`): small text (`font-size:
   0.75em`) in an SD-card font is drawn at its own size when PSRAM has room for
   the font tables. The check looked only at internal RAM, so with a UI font from
