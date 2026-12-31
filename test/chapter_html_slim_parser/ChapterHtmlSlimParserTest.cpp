@@ -1221,6 +1221,27 @@ TEST_F(ChapterBlockDecorationTest, HugeSpacingBelowAnImageKeepsItOnThePage) {
   EXPECT_LE(images[0]->yPos + 30, parser.viewportHeight);
 }
 
+TEST_F(ChapterBlockDecorationTest, NegativeMarginBelowAnImageKeepsItOnThePage) {
+  parser.epub = std::make_shared<Epub>();
+  parser.epub->imageBytes = {'G', 'I', 'F', '8', '9', 'a', 0x90, 0x01, 0x2C, 0x01};  // 400x300
+  parser.imageRendering = 0;
+  const ScopedTempDir tempDir;
+  parser.imageBasePath = (tempDir.path() / "image-").string();
+  Epub::enableGifProbeForTest = true;
+  parser.viewportHeight = 40;
+  open("p", nullptr);
+  text("Before");
+  close("p");
+  open("div", "margin-bottom: -20px");
+  const XML_Char* attributes[] = {"src", "logo.gif", "style", "width: 40px", nullptr};
+  ChapterHtmlSlimParser::startElement(&parser, "img", attributes);
+  close("img");
+  close("div");
+  const auto images = elementsWithTag(TAG_PageImage);
+  ASSERT_EQ(images.size(), 1u);
+  EXPECT_LE(images[0]->yPos + 30, parser.viewportHeight);
+}
+
 TEST_F(ChapterBlockDecorationTest, ManyEmptyPaddedContainersStillBreakThePage) {
   open("p", nullptr);
   text("Before");
