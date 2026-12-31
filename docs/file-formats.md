@@ -91,6 +91,13 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 91 (fork)
+
+The byte layout is unchanged from version 90. Adjoining vertical margins
+overlap as in CSS instead of adding up, and the bottom margin of a container is
+placed at its end; it used to land one paragraph later. Version 91 rebuilds
+completed and partial sections. The partial-section sentinel is 191.
+
 ### Version 90 (fork)
 
 The byte layout is unchanged from version 89. When the 2em inset cap trims a
@@ -571,15 +578,15 @@ superscript, and subscript. The format also includes:
   on-disk order mirrors the in-RAM arena so the firmware reads a whole block
   payload with a single allocation and a single SD read
 
-ImHex pattern for completed Sections. This pattern accepts version 90 only and
-rejects partial Sections marked `0xC0`.
+ImHex pattern for completed Sections. This pattern accepts version 91 only and
+rejects partial Sections marked `0xBF`.
 
 ```c++
 import std.mem;
 import std.string;
 import std.core;
 
-#define EXPECTED_VERSION 90
+#define EXPECTED_VERSION 91
 #define MAX_STRING_LENGTH 65535
 #define FOOTNOTE_NUMBER_LEN 32
 #define FOOTNOTE_HREF_LEN 256

@@ -364,6 +364,13 @@ subsequent imports carry their validation in the task issue and pull request.
 - `#4933` (2026-12-23, open upstream, head `6b807369`): fewer multiplications
   and a row `memcpy()` when drawing EPUB JPEGs, with bit-identical pixels.
   Imported unchanged. Drop the fork's copy when upstream merges it.
+- `#5034` (2026-12-31, approved but open upstream, head `b2ecc692`): the bottom
+  margin of a block and the top margin of the next one overlap, as in CSS,
+  instead of adding up, and a container's bottom margin follows its last line.
+  The parser code is unchanged except for the fork's error returns. Upstream's
+  section version 87 is the fork's 91. Drop the fork's copy when upstream
+  merges it, but keep the section version at 91 or higher, and raise it if the
+  merged code differs from this head.
 - `#5022` (2026-12-30, open upstream, head `ea15d171`): small text (`font-size:
   0.75em`) in an SD-card font is drawn at its own size when PSRAM has room for
   the font tables. The check looked only at internal RAM, so with a UI font from
