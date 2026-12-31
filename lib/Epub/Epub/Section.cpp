@@ -103,7 +103,8 @@ namespace {
 // Fork v88: images fit inside CSS width+height boxes and resolve vh, vw and auto.
 // Fork v89: ordered lists honor the start attribute.
 // Fork v90: the inset cap no longer pushes a hanging indent's first line past the text area.
-constexpr uint8_t SECTION_FILE_VERSION = 90;
+// Fork v91: adjoining vertical margins collapse, and a container's bottom margin ends the container.
+constexpr uint8_t SECTION_FILE_VERSION = 91;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

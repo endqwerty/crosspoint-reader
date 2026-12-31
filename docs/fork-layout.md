@@ -167,8 +167,7 @@ text still follows the converter's line break. This behavior defines
 top spacing across soft flushes. Version 53 incorporates upstream's redaction
 glyph widths and retires older version 52 layouts, with partial sentinel 229
 and the same byte layout. Later versions are listed in
-[file-formats.md](file-formats.md); the current one is 76 (upstream 75 plus
-this handling), with partial sentinel 206.
+[file-formats.md](file-formats.md).
 
 ## Limits and known gaps
 
