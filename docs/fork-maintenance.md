@@ -364,6 +364,15 @@ subsequent imports carry their validation in the task issue and pull request.
 - `#4933` (2026-12-23, open upstream, head `6b807369`): fewer multiplications
   and a row `memcpy()` when drawing EPUB JPEGs, with bit-identical pixels.
   Imported unchanged. Drop the fork's copy when upstream merges it.
+- `#4868` (2027-01-01, open upstream, head `83d32f28`), in part: a QR code uses
+  the smallest version that holds its text, has the 4-module light border, and
+  stays dark-on-light in Night Mode. The old limits were too high, so many page
+  lengths gave unreadable codes, and 100 to 114 or 344 to 395 bytes wrote past
+  the QR library's stack buffer. Not taken: splitting long pages into several
+  codes, and the QR button in text selection (a new feature). Instead, text is cut
+  at 2953 bytes (version 40), or at 1732 (version 30) on builds with the 8 KB
+  render stack; the PR stops at version 20. When upstream merges it, take its code
+  and drop `QrCapacity.h` and `test/qr_capacity`.
 - `#5034` (2026-12-31, approved but open upstream, head `b2ecc692`): the bottom
   margin of a block and the top margin of the next one overlap, as in CSS,
   instead of adding up, and a container's bottom margin follows its last line.
